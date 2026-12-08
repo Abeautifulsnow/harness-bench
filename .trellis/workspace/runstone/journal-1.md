@@ -1239,3 +1239,36 @@ review-workflow 全流程：意图层无偏差；7 项规范层发现全部修�
 ### Next Steps
 
 - None - task complete
+
+
+## Session 20: 诊断结论层（failure diagnosis）：从失败分类到有证据的根因
+
+**Date**: 2026-12-08
+**Task**: 诊断结论层（failure diagnosis）：从失败分类到有证据的根因
+**Branch**: `main`
+
+### Summary
+
+按 review-workflow 收口后提交：新增 models/diagnosis.py + failures/diagnose.py（6 类确定性规则、证据解析、同 case 归并、judge 一律 undetermined），run_store/analytics 落 diagnoses.json/md，CLI failures diagnose，taxonomy 补 security.forbidden_path/forbidden_mcp，Spec §27/§27.9。真机 database-core 一轮 concluded=6/undetermined=3，全量 901 passed。
+
+### Main Changes
+
+(Add details)
+
+### Git Commits
+
+| Hash | Message |
+|------|---------|
+| `d1df746` | (see git log) |
+
+### Testing
+
+- [OK] (Add test results)
+
+### Status
+
+[OK] **Completed**
+
+### Next Steps
+
+- None - task complete
