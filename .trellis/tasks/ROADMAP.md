@@ -758,3 +758,37 @@ Remote Worker（原 #5）。
 重放（换配置重判已存 case trace）；Web 校准面板 + 新字段 REST 透传（含
 policy-compare 结果）；Sandbox（Docker/Git/Postgres）；前端测试；Custom GEval /
 RBAC / Remote Worker / OTLP 原生 Receiver。
+
+---
+
+## 2026-12-08 批次（诊断结论层：从失败分类到有证据的根因，Spec §27）
+
+来源：ReMe HoMe（arXiv 2611.34624）评估的落地裁剪。前一轮已核对：`failures/` 已有 taxonomy
+（11 一级 / 26 二级）+ 规则分类 + 聚类 + promote，**真缺口只有最后一步**——由证据推出可证伪的
+根因。本批只补这一层，Optimizer / Snapshot 矩阵 / 采样复用按裁决不做（§27.8）。
+
+| 切片 | 内容 | 状态 |
+| --- | --- | --- |
+| A. 模型与边界 | `models/diagnosis.py`：concluded 必须有根因/建议/证据；undetermined 必须有原因且**禁止携带**根因；词汇必须来自 taxonomy（构造级约束） | ✅ |
+| B. 规则诊断器 | `failures/diagnose.py`：6 类确定性面（tool.selection / tool.argument / redundant_steps / infra.agent / security.* / evaluator.*）+ 证据解析 + 同 case 归并 + `ruleset_digest` | ✅ |
+| C. 落盘与派生 | `diagnoses.json` + `diagnoses.md`；`failure_diagnoses` 表读文件不重算（重算 = 第二个事实源） | ✅ |
+| D. 呈现 | 独立文件，**不进**终态五件套（§27.9 裁决：终态产物是 run 的函数，一次写定） | ✅ |
+| E. 词汇修正 | taxonomy 补 `security.forbidden_path` / `security.forbidden_mcp`——安全评估器实际产出，此前会落到 `agent.incomplete` | ✅ |
+
+关键裁决：
+- **judge 类一律 `undetermined: judge_uncalibrated`**：判准 κ 未知时，judge 的 FAIL 不能当根因输入；
+  把它显性标成未定，比编一个根因诚实且有信息量（解锁条件是金标标注 + 阈值拟合）；
+- **一个 case 一条诊断**：同 case 出 N 条互相矛盾的结论，比出一条"未定"更有害——前者会被当成
+  N 个可执行任务；
+- `evidence_refs` 不含 `span`：trace 事件流按需重放、未持久化为 span 树，声明 span 证据等于
+  承诺一个解析不出来的引用，会让"无证据不出结论"恒假。
+
+真机实测（fake agent，`database-core` 全量一轮）：concluded=6 / undetermined=3(no_rule)。冒烟暴露
+并修掉两处缺陷：MCP 违规证据误指 `tool_call`（应为 `mcp_call`）、`AGENT_FAILURE` 被建议"查端点"
+（PRD §46 的三类语义不能混）。全量 901 passed（基线 877）。
+
+**本轮后的剩余缺口（更新）**：judge 类归因（等金标标注，机制已就绪）；`agent.incomplete` /
+`agent.loop` 仍为 `no_rule`（确定性面只能证明"缺某个字面片段"，不足以支撑"改哪里"）；
+REST / Web 诊断面板；候选谱系（Candidate = parent + hypothesis + diagnosis_ids）与两级准入。
+另：`.gitignore` 的 `.trellis/` 会让新任务的 archive/journal 静默不入库（本批用 `git add -f` 兜底），
+是否改为按子路径忽略待裁决。
