@@ -30,6 +30,7 @@ TABLES = (
     "metric_results",
     "failures",
     "failure_clusters",
+    "failure_diagnoses",
     "baselines",
     "human_reviews",
     "quality_gates",
@@ -105,6 +106,15 @@ class Analytics:
             "cluster_id VARCHAR, run_id VARCHAR, label VARCHAR, category VARCHAR, size INTEGER, "
             "representative_case_id VARCHAR, common_tool_sequence VARCHAR, common_error VARCHAR)"
         )
+        # 诊断结论（Spec §27.5）：**读 diagnoses.json，不重算**——重算会产出一份
+        # 从未落盘的结论，那是第二个事实源。
+        self.conn.execute(
+            "CREATE TABLE IF NOT EXISTS failure_diagnoses ("
+            "diagnosis_id VARCHAR, run_id VARCHAR, case_run_id VARCHAR, case_id VARCHAR, "
+            "iteration INTEGER, component VARCHAR, category VARCHAR, status VARCHAR, "
+            "undetermined_reason VARCHAR, root_cause VARCHAR, evidence_refs INTEGER, "
+            "evidence_partial BOOLEAN, reproducible BOOLEAN, ruleset_digest VARCHAR)"
+        )
         self.conn.execute(
             "CREATE TABLE IF NOT EXISTS baselines ("
             "id VARCHAR, benchmark_id VARCHAR, dataset_version VARCHAR, mode VARCHAR, "
@@ -150,6 +160,9 @@ class Analytics:
             "failure_clusters": int(
                 self.conn.execute("SELECT count(*) FROM failure_clusters").fetchone()[0]
             ),
+            "failure_diagnoses": int(
+                self.conn.execute("SELECT count(*) FROM failure_diagnoses").fetchone()[0]
+            ),
             "baselines": int(self.conn.execute("SELECT count(*) FROM baselines").fetchone()[0]),
             "human_reviews": int(
                 self.conn.execute("SELECT count(*) FROM human_reviews").fetchone()[0]
@@ -172,6 +185,7 @@ class Analytics:
         self.conn.execute("DELETE FROM metric_results")
         self.conn.execute("DELETE FROM failures")
         self.conn.execute("DELETE FROM failure_clusters")
+        self.conn.execute("DELETE FROM failure_diagnoses")
         self.conn.execute("DELETE FROM baselines")
         self.conn.execute("DELETE FROM human_reviews")
         self.conn.execute("DELETE FROM quality_gates")
@@ -202,14 +216,18 @@ class Analytics:
                     results.append(CaseRunResult.model_validate(_read_json(path)))
                 except Exception:
                     continue
-            self._insert_run(meta, report, results)
+            self._insert_run(meta, report, results, run_dir)
         self._insert_state(runs_root.parent / "state")
         if evals_root is not None:
             self._insert_datasets(evals_root)
         return self.counts()
 
     def _insert_run(
-        self, meta: RunMetadata, report: dict[str, Any] | None, results: list[CaseRunResult]
+        self,
+        meta: RunMetadata,
+        report: dict[str, Any] | None,
+        results: list[CaseRunResult],
+        run_dir: Path | None = None,
     ) -> None:
         verdict = (report or {}).get("verdict", "")
         passed = sum(1 for r in results if r.status.value == "PASS")
@@ -313,6 +331,38 @@ class Analytics:
                     cluster.get("representative_case_id") or case.get("case_id"),
                     cluster.get("common_tool_sequence"),
                     cluster.get("common_error"),
+                ],
+            )
+        if run_dir is not None:
+            self._insert_diagnoses(meta, run_dir)
+
+    def _insert_diagnoses(self, meta: RunMetadata, run_dir: Path) -> None:
+        """诊断结论投影（Spec §27.5）：读已落盘的文件，绝不重算。"""
+        path = run_dir / "diagnoses.json"
+        if not path.is_file():
+            return
+        try:
+            payload = _read_json_optional(path) or {}
+        except Exception:  # 撕裂写：跳过而不是让整次 rebuild 失败
+            return
+        for item in payload.get("diagnoses", []):
+            self.conn.execute(
+                "INSERT INTO failure_diagnoses VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+                [
+                    item.get("id"),
+                    item.get("run_id"),
+                    item.get("case_run_id"),
+                    item.get("case_id"),
+                    item.get("iteration"),
+                    item.get("component"),
+                    item.get("category"),
+                    item.get("status"),
+                    item.get("undetermined_reason"),
+                    item.get("root_cause"),
+                    len(item.get("evidence_refs") or []),
+                    item.get("evidence_partial"),
+                    item.get("reproducible"),
+                    item.get("ruleset_digest"),
                 ],
             )
 

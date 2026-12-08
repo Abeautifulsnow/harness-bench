@@ -15,7 +15,17 @@ from agent_eval.errors import AgentEvalError
 from agent_eval.storage.analytics import Analytics
 from agent_eval.storage.run_store import RunStore
 
-ARTIFACTS = ("report.json", "gate.json", "junit.xml", "report.html", "summary.md")
+# 前五项是 run 的终态产物（§6.2，一次写定）；诊断两项只在显式跑过
+# `failures diagnose` 后存在（Spec §27.5），不能算进"五件套"契约。
+ARTIFACTS = (
+    "report.json",
+    "gate.json",
+    "junit.xml",
+    "report.html",
+    "summary.md",
+    "diagnoses.json",
+    "diagnoses.md",
+)
 
 
 def _fmt(value: float | None) -> str:
@@ -29,7 +39,7 @@ def report(
     data_dir: Path = typer.Option(DATA_ROOT, "--data-dir"),
     paths_only: bool = typer.Option(False, "--print-path", help="只打印路径（供 CI artifacts）"),
 ) -> None:
-    """列出 run 的终态产物（Spec §6.2 的五个文件）。"""
+    """列出 run 的产物：五个终态文件（Spec §6.2）+ 诊断（若已生成，Spec §27.5）。"""
     store = RunStore(data_dir / "runs")
     try:
         store.load_run(run_id)

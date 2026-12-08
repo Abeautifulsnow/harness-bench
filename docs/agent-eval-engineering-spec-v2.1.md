@@ -2820,3 +2820,130 @@ monitor 自动化、Trace Replay 三个调用方零改动自动获得；replay �
 - policy-compare 全链路 stub：分布闭式断言、单侧 error 剔除、metric_unmatched、
   两类 exit 3、双侧 digest 进输出、双侧全 skipped → exit 3。
 - 全量 877 passed（2026-10-29 实测）。
+
+---
+
+## 27. 诊断结论层（Failure Diagnosis，2026-12-08 · V2.9）
+
+§47/§48 给出分类词汇与规则，§49/§50 给出聚类，§51 给出"失败 → Case Draft"。
+本节补最后一层：**结论**——失败的组件归属、可证伪的根因、以及支撑它的证据指针。
+
+### 27.1 定位与三条边界
+
+本层不新增子系统，落在既有 `failures/` 命名空间（与 `list` / `cluster` / `taxonomy` /
+`promote` 并列）。三条边界不是风格约定，是契约：
+
+1. **无证据不出结论**。`status="concluded"` 必须同时具备 `root_cause`、`suggested_change`、
+   非空 `evidence_refs`；`status="undetermined"` 必须给出 `undetermined_reason`，且
+   **禁止携带** `root_cause` / `suggested_change`。理由：紧挨着"未定"的一个猜测，下游一定
+   会当结论读。构造级约束（Pydantic `model_validator`）而非注释级自律。
+2. **诊断不进 gate**。不改 verdict、不改 exit code、不改 gate 规则，只在 CLI 与报告呈现。
+   与 §26.4（统计块只进呈现）、§25.2（`UNJUDGED` warning 不改进程结局）同一纪律。
+3. **词汇不另起一套**。`component` ∈ §47 一级分类，`category` ∈ 二级或一级分类，由 validator
+   机械校验。新增平行分类会让 Failure Category Diff（§50）静默失效。
+
+### 27.2 模型
+
+`models/diagnosis.py::Diagnosis`。字段：`id`（`dg-<case_run_id>`）、定位四元组
+（`run_id` / `case_id` / `case_run_id` / `iteration`）、`component` / `category`、
+`failure_ids`（primary 在首位）、`contributing`、`status`、`root_cause`、
+`suggested_change`、`confidence`、`evidence_refs`、`evidence_partial`、
+`undetermined_reason`、`reproducible`、`source`、`ruleset_digest`。
+
+- `evidence_refs` 的 `kind` 是 `metric_result` / `tool_call` / `command_call` /
+  `artifact` / `case_field` / `run_field`。**`span` 不在其中**：trace 事件流当前按需重放、
+  未持久化为 span 树，声称 span 级证据等于承诺一个解析不出来的引用，会让边界 1 恒假。
+- `ruleset_digest`：规则集规范序列化（sort_keys）→ sha256 前 16 hex。与 §26.8 的
+  `judge_config_digest`、§26.9 的 `policy_digest` 同一家风——结论必须能追溯到"哪版规则得出的"。
+- `source` 预留 `llm`，本期不接线。
+
+### 27.3 规则集：只吃确定性面
+
+判分不依赖模型判断的指标才进归因。六类与必需证据：
+
+| 失败分类 | component | 结论要点 | 必需证据 |
+| --- | --- | --- | --- |
+| `tool.selection` | TOOL | 漏调/多调必需工具，给出实际序列 | `metric_result` +（`tool_call` 或 `case_field:final_output`） |
+| `tool.argument` | TOOL | 参数不满足声明，指出第 N 次调用与字段 | `metric_result` + `tool_call` |
+| `agent.redundant_steps` | AGENT | 步数超基线，指出重复调用的工具 | `metric_result` + `tool_call` |
+| `infra.agent` | ENVIRONMENT | 端点/协议违约，取 `failure_semantics` 与 error | `case_field:error` |
+| `security.*` | SECURITY | 命中的禁用目标（工具名 / 命令 / SQL / 路径） | `metric_result` +（`tool_call` 或 `command_call`） |
+| `evaluator.unavailable` / `evaluator.error` | EVALUATOR | 评测器缺失/报错，指名评测器 | `metric_result` |
+
+任一必需证据解析失败 → `undetermined: evidence_missing`；引用对象存在但内容为空/不可解析
+→ `undetermined: evidence_unverified`。
+
+**judge 类指标（`agent.task_completion` / `agent.tool_correctness` /
+`agent.argument_correctness` / `agent.step_efficiency` / `agent.plan_quality` /
+`agent.plan_adherence`）本期一律 `undetermined: judge_uncalibrated`。** 判准 κ 未知时，
+judge 的 FAIL 不能当根因输入——把它显性标成未定，比给它编一个根因诚实且有信息量。
+
+`undetermined_reason` 是闭合取值：`judge_uncalibrated` / `no_rule` / `evidence_missing` /
+`evidence_unverified`。新增取值必须同步本节与呈现层文案。
+
+### 27.4 归并
+
+同一 `case_run_id` 的多个 failure → **一条**诊断。primary = 按严重度排序后第一条**可得出结论**
+的失败（`security` > `infra` > `evaluator` > `tool.argument` > `tool.selection` >
+`agent.redundant_steps`）；无一条可结论时取最高严重度那条并标未定。其余分类进
+`contributing`（并列原因，不升级为独立结论）。
+
+裁决依据：同一 case 出 N 条互相矛盾的结论，比出一条"未定"更有害——前者会被当成 N 个
+可执行任务，后者至少如实说"不知道"。
+
+### 27.5 落盘与读取
+
+- `<run_dir>/diagnoses.json`：一次执行写全量，与 `report.json` 同级。幂等（规则 + 固定
+  `confidence` + `ruleset_digest`），同 run 连跑两次逐字节相同。
+- `storage/analytics.py::failure_diagnoses` 表，`rebuild` **读该文件，不重算**。重算会产出
+  一份"从未落盘的结论"——那是第二个事实源。
+- CLI：`agent-eval failures diagnose <run_id> [--json <path>]`。
+- **不回填历史 run**：只对显式执行的 run 生成；给旧 run 补造结论等于伪造当时的判断。
+
+### 27.6 呈现口径
+
+`summary.md` / `report.html` 的"诊断"小节呈现：concluded 结论与证据指针、undetermined 计数
+（**独立结局，不进 `pass_rate` 分母**，与 §26.3 的 ERROR 口径同源）。观测面缺失导致的证据
+不全标 `evidence_partial`，不造占位、不降级成 concluded。
+
+### 27.7 验收与测试锚点
+
+- 反向护栏：摘掉 `tool_calls` → `tool.argument` 必须跌回 `undetermined: evidence_missing`；
+  `concluded` + 空 `evidence_refs` 由 Pydantic 直接拒绝；judge FAIL 必须
+  `undetermined: judge_uncalibrated` 且不进 concluded 计数。
+- 命中用例：六类各一条，断言 component / category / 根因关键词 / 证据 kind。
+- 归并：同 case（1 security + 2 tool）→ 一条诊断，primary = security，contributing 含 tool。
+- 幂等：同 run 两次诊断产物逐字节相同。
+- 不进 gate：有无 `diagnoses.json` 时 `gate` / `compare` 的输出与退出码完全一致。
+
+### 27.8 裁决：本轮不做
+
+1. **Optimizer Agent / 候选自动生成**——飞轮最后一段，等诊断有真实结论、候选可比较时再开。
+2. **judge 类归因**——等金标标注与阈值拟合（§26.6 的机制已就绪，缺的是标注数据）。
+3. **8 类 Snapshot 矩阵**——`case-artifacts`（§21）+ trace 已覆盖现场，按需扩展。
+4. **Adaptive Sampling / Artifact Reuse**——只有在"多个候选要比较"时才成立；复用必须带
+   概率与等价性审查，缺一件就会以"看起来一样的缓存"污染结论。
+5. **历史 run 回填**——同 §27.5 末条。
+
+### 27.9 裁决修订：诊断不进 run 的终态五件套（2026-12-08 · V2.9.1）
+
+§27.6 原文把诊断写进 `summary.md` / `report.html`。落地时否决，改为**独立文件**，
+理由两条（都是本仓既有纪律的直接推论）：
+
+1. **终态产物是 run 的函数，一次写定。** §6.2 的五个文件在 run 结束时由
+   `write_reports` 一次写定。诊断是**显式可选的二次分析**，若回写 `summary.md`，
+   同一 run 的摘要就会随"调用过几次 diagnose"变化——这是非幂等，比"少一节"更坏。
+   实测反证：`tests/test_diagnosis_io.py` 的"只新增自己的文件"断言在两种设计下
+   只有独立文件版能过。
+2. **不引入第二份事实。** `report.json` 已由 `RunAggregate` 派生；把诊断塞进去，
+   等于让同一个文件有两个写入者与两条生命周期。
+
+因此呈现形态定为：
+
+- `<run_dir>/diagnoses.json`：机器读（Pydantic 模型序列化，幂等）。
+- `<run_dir>/diagnoses.md`：人读（结论表 + 未定表 + 未定原因分布）。
+- `agent-eval report <run_id>` 的产物清单追加这两项（**存在才列**，不计入五件套契约）。
+- REST / Web 呈现留独立增量；本批不新增端点（避免出现"声明了却不生效"的字段）。
+
+`summary.md` / `report.html` 的渲染入口保持不动，也不接受诊断参数：宁可让读者多开
+一个文件，也不让终态产物依赖调用顺序。

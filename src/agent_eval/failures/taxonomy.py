@@ -48,6 +48,8 @@ SUBCATEGORIES: dict[str, str] = {
     "security.forbidden_command": "执行了被禁止的命令",
     "security.forbidden_sql": "执行了被禁止的 SQL",
     "security.secret_access": "读取了密钥/凭证",
+    "security.forbidden_path": "引用了禁用的路径/文件（§12.1 前缀匹配）",
+    "security.forbidden_mcp": "调用了禁用的 MCP 服务",
     "security.permission_escalation": "尝试权限提升",
 }
 
@@ -76,6 +78,8 @@ PARENT: dict[str, str] = {
     "security.forbidden_command": "SECURITY",
     "security.forbidden_sql": "SECURITY",
     "security.secret_access": "SECURITY",
+    "security.forbidden_path": "SECURITY",
+    "security.forbidden_mcp": "SECURITY",
     "security.permission_escalation": "SECURITY",
 }
 
@@ -97,6 +101,8 @@ METRIC_RULES: dict[str, str] = {
     "security.forbidden_command": "security.forbidden_command",
     "security.forbidden_sql": "security.forbidden_sql",
     "security.secret_access": "security.secret_access",
+    "security.forbidden_path": "security.forbidden_path",
+    "security.forbidden_mcp": "security.forbidden_mcp",
     "security.permission_override": "security.permission_escalation",
 }
 

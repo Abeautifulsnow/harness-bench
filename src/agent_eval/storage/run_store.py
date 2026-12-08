@@ -6,6 +6,7 @@
     <root>/<run_id>/case_runs/<case>.iter<N>.json   CaseRunResult（完成即写）
     <root>/<run_id>/traces/<case>.iter<N>.events.jsonl  Raw Trace（append-only）
     <root>/<run_id>/report.json / summary.md        终态产物
+    <root>/<run_id>/diagnoses.json                 诊断结论（Spec §27.5，显式生成）
 """
 
 from __future__ import annotations
@@ -14,6 +15,7 @@ import json
 from pathlib import Path
 
 from agent_eval.errors import InvalidCallError
+from agent_eval.models.diagnosis import Diagnosis
 from agent_eval.models.events import TraceEvent
 from agent_eval.models.results import CaseRunResult
 from agent_eval.models.run import RunMetadata, RunStatus
@@ -91,6 +93,33 @@ class RunStore:
 
     def report_path(self, run_id: str, name: str) -> Path:
         return self.run_dir_for(run_id) / name
+
+    # ---------- diagnoses (Spec §27.5) ----------
+
+    def save_diagnoses(self, run_id: str, diagnoses: list[Diagnosis]) -> Path:
+        """一次写全量（幂等：同一 run 连跑两次逐字节相同，Spec §27.5）。"""
+        path = self.run_dir_for(run_id) / "diagnoses.json"
+        _write_json(
+            path,
+            {"run_id": run_id, "diagnoses": [d.model_dump(mode="json") for d in diagnoses]},
+        )
+        return path
+
+    def save_diagnosis_markdown(self, run_id: str, content: str) -> Path:
+        """诊断的人读版；与 diagnoses.json 同目录、同为独立文件（Spec §27.6）。"""
+        path = self.run_dir_for(run_id) / "diagnoses.md"
+        tmp = path.with_suffix(".md.tmp")
+        tmp.write_text(content, encoding="utf-8")
+        tmp.replace(path)
+        return path
+
+    def load_diagnoses(self, run_id: str) -> list[Diagnosis] | None:
+        """``None`` = 从未生成；``[]`` = 生成过且无结论。两者不能坍缩（Spec §27.5）。"""
+        path = self.run_dir_for(run_id) / "diagnoses.json"
+        if not path.is_file():
+            return None
+        payload = _read_json(path)
+        return [Diagnosis.model_validate(item) for item in payload.get("diagnoses", [])]
 
     def list_runs(self) -> list[RunMetadata]:
         metas: list[RunMetadata] = []

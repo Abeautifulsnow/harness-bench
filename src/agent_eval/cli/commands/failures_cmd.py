@@ -11,6 +11,7 @@ from rich.table import Table
 from agent_eval.cli.commands import DATA_ROOT, EVALS_ROOT, console
 from agent_eval.errors import AgentEvalError
 from agent_eval.failures.analysis import analyse_run
+from agent_eval.failures.diagnose import diagnose_run, render_markdown, summarize
 from agent_eval.failures.promote import (
     DraftStore,
     build_draft,
@@ -121,6 +122,70 @@ def failures_cluster(
         )
     console.print(table)
     console.print(f"parents={analysis.by_parent} tools={analysis.by_tool}")
+
+
+@app.command("diagnose")
+def failures_diagnose(
+    run_id: str = typer.Argument(...),
+    data_dir: Path = typer.Option(DATA_ROOT, "--data-dir"),
+    json_out: Path | None = typer.Option(None, "--json"),
+    write: bool = typer.Option(
+        True, "--write/--no-write", help="落盘 diagnoses.json（Spec §27.5）"
+    ),
+) -> None:
+    """Spec §27：由失败分类推出**有证据**的结论；无证据 / 判准未校准时一律 undetermined。
+
+    诊断只进呈现，不改 verdict / gate / exit code（Spec §27.1 边界 2）。
+    """
+    store, (meta, results) = _load(data_dir, run_id)
+    analysis = analyse_run(meta, results)
+    diagnoses = diagnose_run(meta, results, analysis=analysis)
+
+    if write:
+        console.print(f"written: {store.save_diagnoses(run_id, diagnoses)}")
+        console.print(
+            f"written: {store.save_diagnosis_markdown(run_id, render_markdown(run_id, diagnoses))}"
+        )
+
+    payload = [d.model_dump(mode="json") for d in diagnoses]
+    if json_out is not None:
+        json_out.parent.mkdir(parents=True, exist_ok=True)
+        json_out.write_text(json.dumps(payload, ensure_ascii=False, indent=2), encoding="utf-8")
+        console.print(f"written: {json_out}")
+        return
+
+    if not diagnoses:
+        console.print("[green]no failures to diagnose[/green]")
+        return
+
+    table = Table(title=f"Diagnoses · {run_id}（Spec §27）")
+    for col in ("CaseRun", "Case", "Component", "Category", "Status", "Root Cause", "Evidence"):
+        table.add_column(col)
+    for diagnosis in diagnoses:
+        if diagnosis.status.value == "concluded":
+            cause = diagnosis.root_cause or ""
+            status = "concluded"
+        else:
+            cause = "—"
+            status = f"undetermined:{diagnosis.undetermined_reason}"
+        table.add_row(
+            diagnosis.case_run_id,
+            diagnosis.case_id,
+            diagnosis.component,
+            diagnosis.category,
+            status,
+            cause[:70],
+            str(len(diagnosis.evidence_refs)),
+        )
+    console.print(table)
+
+    summary = summarize(diagnoses)
+    console.print(
+        f"concluded={summary['concluded']} undetermined={summary['undetermined']} "
+        f"reasons={summary['undetermined_reasons']} components={summary['by_component']} "
+        f"evidence_partial={summary['evidence_partial']}"
+    )
+    console.print("[dim]诊断只进呈现，不进 gate（Spec §27.1）[/dim]")
 
 
 @app.command("taxonomy")
