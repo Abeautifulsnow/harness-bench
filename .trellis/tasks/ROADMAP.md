@@ -792,3 +792,32 @@ RBAC / Remote Worker / OTLP 原生 Receiver。
 REST / Web 诊断面板；候选谱系（Candidate = parent + hypothesis + diagnosis_ids）与两级准入。
 另：`.gitignore` 的 `.trellis/` 会让新任务的 archive/journal 静默不入库（本批用 `git add -f` 兜底），
 是否改为按子路径忽略待裁决。
+
+---
+
+## 2026-12-08 批次二（judge 重放：金标标注的前置，Spec §28）
+
+来源：标注作业指导书的结论——标注前置不是"找人标"，是"先有 judge 判定"；而重跑 agent 太贵。
+最短路径是**对已存 trace 换判准重判**（§26.9.5 裁决过的独立增量）。
+
+| 切片 | 内容 | 状态 |
+| --- | --- | --- |
+| A. 重放核心 | `calibration/judge_replay.py`：`load_events` → `TraceBuilder` → `adapter.convert` → 逐 metric 判分 → `ReplayItem`；超时/缺分量/无现场分别落 error/skipped | ✅ |
+| B. 台账 | `state/judge_replays/<id>.json`（不写 runs/，避免污染基线候选与趋势）；`judge_config_digest` 与 §26.8 同源 | ✅ |
+| C. 校准接线 | `calibrate replay-judge` + `create --source replay:<id>`；`CalibrationItem.source="replay"`，`item_id` 带 replay_id（同 run 多次重放不撞） | ✅ |
+| D. 版本裁决 | `--dataset-ref` 显式覆盖 + `dataset_mismatch` 落账 + CLI 告警（"按当前题面"的结论不能当同一道题的历史对比） | ✅ |
+| E. 真机 | deepseek-flash（`192.100.6.55:18080/v1`）重放 `run_f45c9678b865`：396 判定 / 162 fail / 51 skipped → 校准集 345 条（21 case） | ✅ |
+
+关键裁决：
+- **不伪造 run**：重放记录独立台账，进 runs/ 会让"agent 没跑过"的 run 变成基线候选；
+- **缺分量 = skipped**，不折 pass、不升 error（§19.1.1 第三结局）；
+- **凭据只进环境**：CLI 只接受"从哪个环境变量读"，记录里只有 endpoint 与 digest。
+
+首个真机读数与两个坑（写进 §28.6）：
+- `near_threshold = 0`：分数两极化，**阈值目前不可拟合**，别拿 0 条近似样本宣称阈值已校准；
+- `task_completion` 95% fail 与确定性断言基本全绿并存 → judge 严厉度未知，这正是要校准的问题，
+  在标完前禁止把重放结论当质量结论引用；
+- 345 条判定来自 21 个 case，**有效独立单元接近 21**，报 n 时必须说明相关性。
+
+**本轮后的剩余缺口（更新）**：人工标注（calset_7cee41787f3f 待标，A 档 40 条起）；
+near-threshold 样本缺失 → 阈值拟合继续挂起；judge 类诊断归因（等 κ）；REST/Web 重放面板。

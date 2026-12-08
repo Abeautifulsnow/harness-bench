@@ -34,9 +34,11 @@ class CalibrationItem(BaseModel):
     """
 
     item_id: str
-    source: Literal["run", "production"]
-    source_id: str  # run_id / trace_id
-    sub_id: str = ""  # production: evaluation_id；run 源为空
+    # replay = judge 重放（Spec §28）：同一个 source run 可以用不同判准重判多次，
+    # 因此 source_id 指重放记录而不是 run——两者混同会造出"判准不同却同源"的假同构
+    source: Literal["run", "production", "replay"]
+    source_id: str  # run_id / trace_id / replay_id
+    sub_id: str = ""  # production: evaluation_id；replay: 源 run_id；run 源为空
     case_id: str
     metric: str
     iteration: int | None = None
@@ -112,7 +114,9 @@ class CalibrationSet(BaseModel):
 
     cal_id: str
     created_at: datetime = Field(default_factory=lambda: datetime.now().astimezone())
-    source_kind: Literal["run", "production"]
+    # replay = judge 重放（Spec §28）；三种源的事实形状一致（都是“一条判定 + 出处键”），
+    # 因此共用同一个集合模型，而不是另造一套台账。
+    source_kind: Literal["run", "production", "replay"]
     source_ids: list[str]
     seed: int
     requested_n: int

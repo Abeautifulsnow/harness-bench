@@ -12,6 +12,7 @@ import hashlib
 import random
 from collections import defaultdict
 
+from agent_eval.calibration.judge_replay import JudgeReplay
 from agent_eval.errors import InvalidCallError
 from agent_eval.models.calibration import CalibrationItem
 from agent_eval.models.results import CaseRunResult
@@ -106,6 +107,44 @@ def collect_production_items(
                     near_threshold=abs(float(score) - float(threshold)) <= NEAR_THRESHOLD_MARGIN,
                 )
             )
+    return items, dict(excluded)
+
+
+def collect_replay_items(replay: JudgeReplay) -> tuple[list[CalibrationItem], dict[str, int]]:
+    """replay 事实源（Spec §28）：judge 重放产出的判定。
+
+    与 run 源的唯一区别是出处键：同一个 run 可以用不同判准重放多次，``item_id`` 必须
+    带上 ``replay_id``，否则两次重放的同一格会被当成"同一条判定"而污染幂等导入。
+    """
+    items: list[CalibrationItem] = []
+    excluded: dict[str, int] = defaultdict(int)
+    for item in replay.items:
+        if item.verdict == "skipped":
+            excluded["skipped"] += 1
+            continue
+        if item.verdict == "error":
+            excluded["error"] += 1
+            continue
+        if item.score is None or item.threshold is None:
+            excluded["unscored"] += 1
+            continue
+        items.append(
+            CalibrationItem(
+                item_id=_item_id(
+                    "replay", replay.replay_id, item.case_id, item.iteration, item.metric
+                ),
+                source="replay",
+                source_id=replay.replay_id,
+                sub_id=replay.source_run_id,
+                case_id=item.case_id,
+                metric=item.metric,
+                iteration=item.iteration,
+                score=item.score,
+                threshold=item.threshold,
+                judge_verdict=item.verdict,  # type: ignore[arg-type]
+                near_threshold=abs(item.score - item.threshold) <= NEAR_THRESHOLD_MARGIN,
+            )
+        )
     return items, dict(excluded)
 
 

@@ -2947,3 +2947,98 @@ judge 的 FAIL 不能当根因输入——把它显性标成未定，比给它�
 
 `summary.md` / `report.html` 的渲染入口保持不动，也不接受诊断参数：宁可让读者多开
 一个文件，也不让终态产物依赖调用顺序。
+
+---
+
+## 28. judge 重放（Judge Replay，2026-12-08 · V2.10）
+
+金标标注的前置是"先有 judge 判定"，而重新跑一轮评测要付 agent 的成本。本节定义的机制
+把 `runs/<run_id>/case_runs` + `traces` 重建回 `LLMTestCase`，**只换判分侧**（模型 / 阈值 /
+指标集），不重跑被测 agent。
+
+与 §62 的 Trace Replay 是两件事，不要混：那个重放的是**被测行为**（再跑一遍 agent），
+这个重放的是**判分行为**（同一份现场、不同的判准）。§26.9.5 把"run 级 judge 版本回归"
+裁决为独立增量，本节即该增量的落地。
+
+### 28.1 三条边界
+
+1. **不伪造 run。** 重放记录落 `state/judge_replays/<replay_id>.json`，不写 `runs/`。
+   一个"agent 没跑过"的 run 会污染基线候选（§4.2）、趋势（§58）与套件覆盖统计（§108）。
+2. **缺分量就是 skipped。** judge 要 `expected_output` / `tools`，案例没声明就不判，
+   记 `skipped` + `skipped_reason`，既不折成 pass 也不升成 error（§19.1.1 第三结局）。
+   典型取值：`case_not_in_dataset` / `no_trace` / `judge_input_unavailable` / `no_threshold`。
+3. **凭据只进环境，不落盘。** 记录里存 `judge_endpoint` 与 `judge_config_digest`，
+   绝不写 api key；CLI 也不接受明文 key 参数（只接受"从哪个环境变量读"）。
+
+### 28.2 流程
+
+`RunStore.load_events` → `TraceBuilder.build()` → `DeepEvalCapabilityAdapter.convert()`
+→ 逐 metric `evaluate(model=judge_model)` → `ReplayItem`。
+
+- 用 `convert()` 而不是手工拼字段：工具序列来自 span 树，与执行期判定同源。
+- 单次判定有超时（默认 120s）；超时记 `error`，不重试——重试会让"这条判不出来"消失。
+- 并发按 profile 的 `judge_concurrency`，CLI 可覆盖；并发只影响墙钟时间。
+
+### 28.3 记录模型
+
+`JudgeReplay`：`replay_id` / `source_run_id` / `dataset_id` / `dataset_version`（**实际使用**
+的 case 定义版本）/ `dataset_mismatch` / `judge_model` / `criteria_version` /
+`judge_endpoint` / `judge_config_digest` / `metrics` / `items` / `excluded` / `created_at`。
+
+- `excluded` 只计 `skipped` / `error` 两类；具体原因在每条 item 上（不重复计数）。
+- `judge_config_digest` 复用 §26.8 的算式，因此重放记录与 run 侧的指纹可比。
+- 存储与 §26.1 台账同纪律：一记录一文件、tmp + replace、id 白名单校验。
+
+### 28.4 与校准的接线
+
+`calibrate create --source replay:<replay_id>`，采样与标注流程完全复用 §26。
+
+- `CalibrationItem.source = "replay"`，`source_id = replay_id`，`sub_id = 源 run_id`。
+  **`item_id` 必须带 replay_id**：同一个 run 换判准重放多次时，两次的同一格是**两条判定**，
+  出处键不含 replay_id 会让幂等导入把它们认成同一条。
+- 集合的 `judge_model` / `criteria_version` / `judge_config_digest` 取**重放记录**，
+  不是源 run 的（判定由本次判准产出）。
+
+### 28.5 dataset 版本不一致的裁决
+
+重放要 case 定义（`input` / `expected`）。源 run 的 dataset 版本可能已不在定义层
+（如 `chatbot-core@1.0.0` vs 当前 `1.2.0`）：
+
+- 缺省用源 run 声明的版本；取不到就**报错**，不自动切换。
+- 人明确给 `--dataset-ref` 时允许按新定义重判，但记录必须带 `dataset_mismatch=true`
+  并在 CLI 上告警：**"按当前题面"的结论不能当同一道题的历史对比**——这与 §4.3
+  禁止跨集合比较同一原则。
+
+### 28.6 首个真机结果（2026-12-08，deepseek-flash）
+
+`run_f45c9678b865`（database-core@1.0.0，63 case_run）× nightly 的 6 条 judge 指标：
+
+| | 数量 |
+| --- | --- |
+| 判定总数 | 396 |
+| pass / fail | 183 / 162 |
+| skipped | 51（`judge_input_unavailable` 33、`no_trace` 18） |
+| 校准集样本 | 345（162 正类，21 个 case） |
+
+按指标：`task_completion` 95% fail、`argument_correctness` 95% fail、`step_efficiency` 67% fail、
+`plan_quality` / `plan_adherence` / `tool_correctness` 0% fail。
+
+**两条必须记住的读数**：
+
+1. `near_threshold = 0`——分数两极化（0/1 附近），**阈值目前不可拟合**。§26 的阈值扫描
+   要等分数出现中间带才有意义，不能拿 0 条近似样本宣称"阈值已校准"。
+2. 95% 的 fail 率与确定性断言基本全绿并存，说明**这个 judge 模型的严厉度未知**。这正是
+   校准要回答的问题（§26.1 判停线：accuracy < 0.80 或 κ < 0.40 即摘判定权），不是"agent 不行"。
+   在标完之前，禁止把重放结论当质量结论引用。
+
+样本相关性：345 条判定来自 21 个 case（每 case 3 次迭代 × 6 指标），**有效独立单元接近 21
+而非 345**。报告 n 时必须说明这一点，否则精度会被高估。
+
+### 28.7 验收与测试锚点
+
+- 缺现场/缺分量：`no_trace`、`case_not_in_dataset`、`judge_input_unavailable`、`no_threshold`
+  四条分支各自的 `skipped_reason`；`error` 只用于判分器故障与超时。
+- 判定：`score >= threshold` → pass，否则 fail；不拿"没给分"折算成 0。
+- 台账：`item_id` 带 replay_id（同 run 两次重放不撞）、`ReplayStore` id 白名单。
+- CLI：`--dry-run` 不需要凭据；缺凭据 exit 3 且指名缺哪个变量。
+- 全量 `uv run pytest` 与 ruff 双绿。

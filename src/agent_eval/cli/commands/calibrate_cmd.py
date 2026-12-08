@@ -8,6 +8,7 @@
 from __future__ import annotations
 
 import asyncio
+import os
 from pathlib import Path
 from typing import Any
 
@@ -16,8 +17,17 @@ import yaml
 from rich.table import Table
 
 from agent_eval.calibration.agreement import build_snapshot
+from agent_eval.calibration.judge_replay import (
+    ReplayStore,
+    judge_specs,
+    replay_run,
+)
+from agent_eval.calibration.judge_replay import (
+    summarize as summarize_replay,
+)
 from agent_eval.calibration.sample import (
     collect_production_items,
+    collect_replay_items,
     collect_run_items,
     stratified_sample,
 )
@@ -35,6 +45,7 @@ from agent_eval.evaluators.online_eval import (
     policy_digest,
 )
 from agent_eval.ids import new_id
+from agent_eval.loading.loader import load_dataset, load_profile
 from agent_eval.models.calibration import (
     DISAGREEMENT_CAUSES,
     HUMAN_VERDICTS,
@@ -50,9 +61,10 @@ app = typer.Typer(help="Judge Calibration（Spec §26）", no_args_is_help=True)
 
 def _parse_source(source: str) -> tuple[str, str]:
     kind, _, sid = source.partition(":")
-    if kind not in ("run", "production") or not sid:
+    if kind not in ("run", "production", "replay") or not sid:
         raise InvalidCallError(
-            f"--source 需为 run:<run_id> 或 production:<trace_id>，得到 '{source}'"
+            "--source 需为 run:<run_id> / production:<trace_id> / replay:<replay_id>，"
+            f"得到 '{source}'"
         )
     return kind, sid
 
@@ -166,6 +178,13 @@ def create(
             # Spec §26.5：run 源的 set 天然单一口径，从 RunMetadata 落账两字段
             criteria_version = meta.criteria_version
             judge_digest = meta.judge_config_digest
+        elif kind == "replay":
+            replay = ReplayStore(data_dir / "state").load(sid)
+            items, excluded = collect_replay_items(replay)
+            # 重放的判定由本次判准产出，两个指纹直接取重放记录（不是源 run 的）
+            judge_model = replay.judge_model
+            criteria_version = replay.criteria_version
+            judge_digest = replay.judge_config_digest
         else:
             evaluations = ProductionStore(data_dir).list_evaluations(sid)
             if not evaluations:
@@ -588,3 +607,113 @@ def policy_compare(
             "（skipped/error/单侧无 metric 不进判定分母）"
         )
     console.print("结果未落盘（历史留痕由调用方截图/重跑获得）")
+
+
+@app.command("replay-judge")
+def replay_judge(
+    run_id: str = typer.Option(
+        ..., "--run", help="源 run（需有 case_runs 与 traces/*.events.jsonl）"
+    ),
+    profile: str = typer.Option("chatbot-judge", "--profile", help="从该 profile 取语义指标"),
+    metric: list[str] = typer.Option(None, "--metric", help="只重放指定 metric（可重复）"),
+    dataset_ref: str | None = typer.Option(
+        None,
+        "--dataset-ref",
+        help="case 定义版本（如 chatbot-core@1.2.0）；缺省用源 run 的版本，缺失则报错",
+    ),
+    model: str | None = typer.Option(None, "--model", help="judge 模型名；缺省读 OPENAI_MODEL"),
+    base_url: str | None = typer.Option(
+        None, "--base-url", help="OpenAI 兼容端点；缺省读 OPENAI_BASE_URL"
+    ),
+    api_key_env: str = typer.Option(
+        "OPENAI_API_KEY", "--api-key-env", help="key 从该环境变量读；不接受明文参数"
+    ),
+    limit: int | None = typer.Option(None, "--limit", min=1, help="只重放前 N 个 case_run"),
+    concurrency: int | None = typer.Option(None, "--concurrency", min=1),
+    timeout_s: float = typer.Option(120.0, "--timeout", min=1.0, help="单次判定超时（秒）"),
+    dry_run: bool = typer.Option(False, "--dry-run", help="只报规模，不调用模型"),
+    root: Path = typer.Option(EVALS_ROOT, "--root"),
+    data_dir: Path = typer.Option(DATA_ROOT, "--data-dir"),
+) -> None:
+    """Spec §28：对已存 trace 换判准重判，不重跑 agent。
+
+    产出落到 ``state/judge_replays/<replay_id>.json``，再用
+    ``calibrate create --source replay:<replay_id>`` 抽样标注。
+    """
+    try:
+        store = RunStore(data_dir / "runs")
+        meta, results = store.load_run(run_id)
+        metric_profile = load_profile(root, profile)
+        specs = judge_specs(metric_profile)
+        if metric:
+            wanted = set(metric)
+            specs = [spec for spec in specs if spec.id in wanted]
+        if not specs:
+            raise InvalidCallError(f"profile '{profile}' 里没有匹配的语义指标")
+        info, cases = load_dataset(root, dataset_ref or f"{meta.dataset_id}@{meta.dataset_version}")
+        case_map = {case.id: case for case in cases}
+        used_version = info.version
+        selected = results[:limit] if limit is not None else list(results)
+    except AgentEvalError as exc:
+        _exit_with(exc)
+        return
+
+    with_trace = sum(
+        1
+        for result in selected
+        if store.load_events(run_id, f"{result.case_id}.iter{result.iteration}")
+    )
+    mismatch = used_version != meta.dataset_version
+    console.print(
+        f"run={run_id} case_runs={len(selected)} 有 trace={with_trace} "
+        f"metrics={len(specs)} 预计判定={with_trace * len(specs)}"
+    )
+    if mismatch:
+        console.print(
+            f"[yellow]warn[/yellow] case 定义版本不一致：源 run={meta.dataset_version}，"
+            f"本次使用={used_version}——重判结论按「当前题面」记录，不能当同一道题的历史对比"
+        )
+    if dry_run:
+        console.print("[dim]--dry-run：不调用模型[/dim]")
+        return
+
+    endpoint = base_url or os.environ.get("OPENAI_BASE_URL")
+    api_key = os.environ.get(api_key_env)
+    if not endpoint or not api_key:
+        console.print(
+            f"[red]error[/red] judge 凭据缺失：需要环境变量 {api_key_env} 与 OPENAI_BASE_URL"
+            "（或用 --base-url）；凭据不接受明文命令行参数"
+        )
+        raise typer.Exit(3)
+    os.environ.setdefault("OPENAI_BASE_URL", endpoint)
+
+    judge_model = model or os.environ.get("OPENAI_MODEL")
+    replay = asyncio.run(
+        replay_run(
+            store,
+            meta,
+            selected,
+            case_map,
+            specs,
+            judge_model=judge_model,
+            judge_endpoint=endpoint,
+            concurrency=concurrency or metric_profile.judge_concurrency,
+            timeout_s=timeout_s,
+            dataset_version=used_version,
+            dataset_mismatch=mismatch,
+        )
+    )
+    path = ReplayStore(data_dir / "state").save(replay)
+    summary = summarize_replay(replay)
+    console.print(f"judge replay [bold]{replay.replay_id}[/bold] → {path}")
+    console.print(
+        f"total={summary['total']} pass={summary['pass']} fail={summary['fail']} "
+        f"skipped={summary['skipped']} error={summary['error']} "
+        f"skipped_reasons={summary['skipped_reasons']}"
+    )
+    if summary["fail"] == 0:
+        console.print(
+            "[yellow]warn[/yellow] 没有 fail 判定：校准的正类是 judge FAIL，"
+            "这批判定只能验证 precision 方向，算不出 recall"
+        )
+    console.print(f"下一步：agent-eval calibrate create --source replay:{replay.replay_id} --n 40")
