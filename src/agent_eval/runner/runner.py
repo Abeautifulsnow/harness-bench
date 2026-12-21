@@ -34,6 +34,7 @@ from agent_eval.errors import (
     InvalidCallError,
     JudgeInputUnavailableError,
     MetricUnavailableError,
+    WorkspaceCleanupError,
 )
 from agent_eval.evaluators.deepeval_adapter import DeepEvalCapabilityAdapter
 from agent_eval.evaluators.fingerprint import compute_judge_config_digest
@@ -788,7 +789,14 @@ class Runner:
                 # 路径上，是为了让 infra error 的现场同样可复原（PRD §90 的
                 # "失败现场仍可获取"指的是这一类）。
                 await self._collect_artifacts(result, provider, handle, workdir)
-                await provider.cleanup(handle)
+                try:
+                    await provider.cleanup(handle)
+                except WorkspaceCleanupError as exc:
+                    # Spec §29.1：清理失败是记账，不是判定——残留路径与条目数进
+                    # artifact_notes（报告与 REST 都看得到），由 storage gc 回收。
+                    result.artifact_notes.append(f"workspace cleanup incomplete: {exc}")
+                except Exception as exc:  # noqa: BLE001 — 第三方 provider 的收尾不得改判定
+                    result.artifact_notes.append(f"fixture cleanup failed: {exc!r}")
 
     async def _open_session(
         self, case: Case, iteration: int, result: CaseRunResult, workdir: Path | None = None

@@ -73,5 +73,16 @@ class AgentTimeoutError(AgentFailureError):
     """Agent exceeded its per-turn / session timeout (treated as agent behavior)."""
 
 
+class WorkspaceCleanupError(Exception):
+    """iteration 工作目录未能完全删除（残留路径 / 剩余条目见消息）。
+
+    刻意不继承 ``AgentEvalError``（Spec §29.1）：清理失败不改 CLI 退出码，也不改
+    case / run 的判定——它是"现场没收拾干净"的记账，由 Runner 写进
+    ``CaseRunResult.artifact_notes``，再由 ``agent-eval storage gc`` 回收。
+    继承 ``AgentEvalError`` 会让一次跑完的 run 因为残留文件被升成 infra 失败，
+    而"环境没清干净"与"这次执行没跑成"是两件事。
+    """
+
+
 class UnsupportedAssertionError(Exception):
     """Assertion vocabulary not expressible by the P0 native evaluator."""

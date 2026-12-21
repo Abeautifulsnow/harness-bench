@@ -76,6 +76,8 @@ uv run agent-eval benchmark run <benchmark> --no-judge      # 先跑确定性指
 ```bash
 uv run pytest        # 测试
 uv run ruff check .  # lint
+uv run agent-eval storage gc            # 残留 iteration workspace（默认 dry-run）
+uv run agent-eval storage gc --apply    # 回收（只删 workspace 草稿，不动已索引产物）
 ```
 
 CI（`.github/workflows/`）：PR 与 main 分支跑 lint + 全量测试 + 前端构建 +

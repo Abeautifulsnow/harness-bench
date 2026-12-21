@@ -67,6 +67,10 @@ class CaseAggregate:
     # 刻意不把它放进 ArtifactRecord 是因为宿主对象给得出，摊平到 case 级后宿主
     # 是多个 iteration，不标 iteration 就无法与下载端点的查名参数对上。
     artifacts: list[dict[str, Any]] = field(default_factory=list)
+    # Spec §29.1：现场缺口的记账（快照采不到 / 清理没删干净）。与 artifacts 并列：
+    # 指针回答"现场在哪"，notes 回答"为什么这里没有现场"。没有这一层时，一次
+    # 262 MB 的清理失败在 report.json 里一个字都没有（只有 REST 的 notes 看得到）。
+    artifact_notes: list[str] = field(default_factory=list)
 
     @property
     def has_error(self) -> bool:
@@ -86,9 +90,7 @@ class CaseAggregate:
             "iterations": self.iterations,
             "valid_iterations": self.valid_iterations,
             "pass_rate": self.pass_rate,
-            "pass_rate_ci95": (
-                list(self.pass_rate_ci95) if self.pass_rate_ci95 else None
-            ),
+            "pass_rate_ci95": (list(self.pass_rate_ci95) if self.pass_rate_ci95 else None),
             "stability": self.stability.value,
             "regression_state": self.regression_state.value,
             "infra_error_count": self.infra_error_count,
@@ -108,6 +110,7 @@ class CaseAggregate:
             "blocking_failures": list(self.blocking_failures),
             "evaluated_metrics": self.evaluated_metrics,
             "artifacts": [dict(item) for item in self.artifacts],
+            "artifact_notes": list(self.artifact_notes),
         }
 
 
@@ -162,6 +165,20 @@ def run_metrics(results: list[CaseRunResult]) -> dict[str, float]:
         if mean is not None:
             out[metric_id] = mean
     return out
+
+
+def _merge_notes(iterations: list[CaseRunResult]) -> list[str]:
+    """跨 iteration 归并 artifact_notes：去重保序（同一条 note 不重复出现在报告里）。
+
+    路径里带 iterN，所以"两次迭代各失败一次"是两条不同的 note；完全相同的一条
+    （例如同一个 provider 的配置错误）只留一次。
+    """
+    notes: list[str] = []
+    for r in iterations:
+        for note in r.artifact_notes:
+            if note not in notes:
+                notes.append(note)
+    return notes
 
 
 def _case_aggregate(
@@ -240,6 +257,7 @@ def _case_aggregate(
             ),
             key=lambda item: (item["iteration"], item["name"]),
         ),
+        artifact_notes=_merge_notes(iterations),
     )
 
 

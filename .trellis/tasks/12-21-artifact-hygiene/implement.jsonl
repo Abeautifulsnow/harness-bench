@@ -1,0 +1,4 @@
+{"file": ".trellis/spec/backend/quality-guidelines.md", "reason": "删除目录必须走 fsops.remove_tree（禁止 ignore_errors）；清理失败只记账、不改判定"}
+{"file": ".trellis/spec/backend/error-handling.md", "reason": "WorkspaceCleanupError 刻意不继承 AgentEvalError；收尾不得覆盖已定结果"}
+{"file": ".trellis/spec/backend/directory-structure.md", "reason": "fsops.py 的分层位置与 .agent-eval 运行产物布局"}
+{"file": "docs/agent-eval-engineering-spec-v2.1.md", "reason": "Spec §29：cleanup 记账口径、storage gc 边界、验收锚点"}

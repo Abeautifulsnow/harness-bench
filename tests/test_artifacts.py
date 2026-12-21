@@ -21,15 +21,17 @@ import pytest
 import yaml
 from fastapi.testclient import TestClient
 
-from agent_eval import adapters
+from agent_eval import adapters, fsops
 from agent_eval.adapters.fake import FakeAgentAdapter, ScriptTurn
 from agent_eval.api.app import create_app
 from agent_eval.api.services import MAX_PREVIEW_BYTES
+from agent_eval.errors import WorkspaceCleanupError
 from agent_eval.fixtures import filesystem_fixture as fs_mod
 from agent_eval.fixtures import sqlite_fixture as sqlite_mod
 from agent_eval.fixtures.base import FixtureHandle, FixtureProvider, get_provider
 from agent_eval.fixtures.filesystem_fixture import FilesystemFixture
 from agent_eval.fixtures.sqlite_fixture import SQLiteFixture
+from agent_eval.fsops import remove_tree
 from agent_eval.models.artifacts import (
     UNAVAILABLE_KINDS,
     ArtifactKind,
@@ -666,6 +668,50 @@ class TestRunnerCollectsArtifacts:
         html = (run_dir / "report.html").read_text(encoding="utf-8")
         assert ">database.sql</a>" in html
 
+    async def test_cleanup_failure_is_a_note_not_a_verdict(
+        self, evals_tree, fixtures_root, monkeypatch
+    ) -> None:
+        """Spec §29.1：清不掉 workspace 只记账——不能把跑完的执行改判成 ERROR。
+
+        与 ``test_snapshot_failure_is_a_note_not_a_verdict`` 同一条纪律的另一端：
+        快照是"采不到"，清理是"删不掉"；两者都不属于执行结论。缺了这条记账，
+        262 MB 的残留会安静地留在 artifacts/<case>/iter<N>/workspace 里。
+        """
+        evals_root, data_root = evals_tree
+
+        async def _stuck(handle: FixtureHandle) -> None:
+            raise WorkspaceCleanupError(
+                f"workspace not fully removed: {handle.workdir} "
+                "(1 files / 88 bytes left; first error: in use)"
+            )
+
+        def _provider(spec, root):
+            provider = get_provider(spec, root)
+            provider.cleanup = _stuck  # type: ignore[method-assign]
+            return provider
+
+        monkeypatch.setattr(runner_mod, "get_provider", _provider)
+        outcome = await Runner(_cfg(evals_root, data_root, fixtures_root)).run()
+        assert outcome.exit_code == 0
+
+        payload = _run_case_json(data_root, "database.query.top_customers")[0]
+        assert payload["status"] == "PASS"
+        note = next(
+            item
+            for item in payload["artifact_notes"]
+            if item.startswith("workspace cleanup incomplete:")
+        )
+        assert "in use" in note
+
+        run_dir = data_root / "runs" / outcome.run_id
+        report = json.loads((run_dir / "report.json").read_text(encoding="utf-8"))
+        case = next(c for c in report["cases"] if c["case_id"] == "database.query.top_customers")
+        assert any("workspace cleanup incomplete:" in item for item in case["artifact_notes"])
+        summary = (run_dir / "summary.md").read_text(encoding="utf-8")
+        assert "## Case Artifact Notes (现场缺口)" in summary
+        html = (run_dir / "report.html").read_text(encoding="utf-8")
+        assert "现场缺口" in html
+
 
 def _scripted_sqlite_failure(evals_root: Path) -> str:
     """注入一个必然失败的 sqlite case：断言要的输出不存在。"""
@@ -702,6 +748,37 @@ def _scripted_sqlite_failure(evals_root: Path) -> str:
         yaml.safe_dump({"name": "artifact-fail", "tags": ["scripted-artifacts"]}), encoding="utf-8"
     )
     return "scripted-artifacts"
+
+
+class TestWorkspaceCleanup:
+    """Spec §29.1：清理失败必须可见（路径 + 残留量），成功则不留目录。"""
+
+    def test_remove_tree_deletes_the_whole_tree(self, tmp_path: Path) -> None:
+        workdir = tmp_path / "workspace"
+        (workdir / "node_modules" / "pkg").mkdir(parents=True)
+        (workdir / "node_modules" / "pkg" / "index.js").write_bytes(b"x")
+        remove_tree(workdir)
+        assert not workdir.exists()
+
+    def test_remove_tree_reports_what_is_left(self, tmp_path: Path, monkeypatch) -> None:
+        workdir = tmp_path / "workspace"
+        (workdir / "locked").mkdir(parents=True)
+        (workdir / "locked" / "node.exe").write_bytes(b"x")
+
+        def _cannot_remove(*args, **kwargs):
+            raise OSError("file is in use")
+
+        monkeypatch.setattr(fsops.shutil, "rmtree", _cannot_remove)
+        with pytest.raises(WorkspaceCleanupError) as excinfo:
+            remove_tree(workdir)
+        message = str(excinfo.value)
+        assert "workspace not fully removed" in message
+        assert "1 files" in message
+        assert "file is in use" in message
+        assert workdir.exists()  # 失败时不能假装删掉了
+
+    def test_remove_tree_is_a_noop_for_missing_paths(self, tmp_path: Path) -> None:
+        remove_tree(tmp_path / "never-existed")
 
 
 # ------------------------------------------------------------------- API

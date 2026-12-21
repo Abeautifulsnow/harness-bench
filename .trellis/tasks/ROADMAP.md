@@ -821,3 +821,48 @@ REST / Web 诊断面板；候选谱系（Candidate = parent + hypothesis + diagn
 
 **本轮后的剩余缺口（更新）**：人工标注（calset_7cee41787f3f 待标，A 档 40 条起）；
 near-threshold 样本缺失 → 阈值拟合继续挂起；judge 类诊断归因（等 κ）；REST/Web 重放面板。
+
+---
+
+## 2026-12-21 批次（现场生命周期：清理失败可见 + storage gc，Spec §29）
+
+来源：磁盘与现场链路核查（不是"感觉还差点"）：`.agent-eval` 69 个 run 共 272.5 MB，
+其中 `run_9f71fbe30357` 的 `chatbot.context.turn_constraint.negative/iter1` 残留
+**262.13 MB workspace**（1645 个文件，SUT 在 workdir 里跑了 codegraph 的 node_modules）；
+`FilesystemFixture.cleanup` 是 `shutil.rmtree(..., ignore_errors=True)`——失败无声；
+另有 3 个 0 MB 残留 workspace，全仓没有回收命令。
+
+| 切片 | 内容 | 状态 |
+| --- | --- | --- |
+| A 清理可见 | `fsops.remove_tree`（`onexc` + 只读位重试）+ `WorkspaceCleanupError`；Runner `finally` 捕获后写 `artifact_notes`，不改判定 | ✅ |
+| B 报告可见 | `CaseAggregate.artifact_notes` → report.json / summary.md「现场缺口」/ report.html「现场」列 | ✅ |
+| C 回收 | `storage gc`（只删 `artifacts/*/iter*/workspace`；默认 dry-run；running / 坏 meta / 越界跳过；删除失败 exit 2） | ✅ |
+
+关键裁决：
+- **清理失败不进判定**：`WorkspaceCleanupError` 刻意不继承 `AgentEvalError`——否则一次跑完
+  的 run 会因为残留文件被升成 exit 2，"agent 失败"与"磁盘没清"在报告上同形（§29.1）。
+- **gc 只删草稿不删事实**：workspace 与 `iter<N>/artifacts/**` 同级不同命，前者是一次性
+  沙箱、后者是已索引产物；判据是"报告指针还解析得出文件"（§29.2）。
+- **默认 dry-run**：回收是删除操作，自动后台清理与"现场可复原"冲突，必须先看得见再执行。
+- **不可判定 ≠ 已结束**：`run.json` 缺失/损坏的 run 一律跳过——猜错的代价是删掉一个正在
+  写的工作区。
+
+实测（本机）：`storage gc` dry-run 报出 4 个 workspace（其中 1 个 262.1 MB）；
+`--apply` 后 `iter1/artifacts/files.changes.txt` 与 `run.json` 均保留（未在真实数据目录
+执行，按 dry-run 结果与临时目录用例验收）。
+
+**本批未做（独立增量）**：
+1. workspace 容量配额与快照忽略名单（`node_modules` / `.git` / `.venv` / `target`）——
+   `file_state` 的"没改"与"没看"必须可分，口径未定前不开；
+2. `st_size` 可移植性：本机透明加密让 `python.exe` 看到 `st_size = 实际 + 4096`
+   （11 字节文件报 4107），`test_artifacts.py` 的 4 条 size 断言因此恒红、报告里的字节数
+   偏大。修法是"字节数取自已读内容长度"，牵动 preview / changes 清单 / 测试口径；
+3. 按保留策略删整个 run（会动 baseline 候选与趋势）；
+4. 僵尸 `running` run 的草稿：本机实测有 `run.json` 停在 `running` 的历史 run，gc 按
+   "不可判定不删"跳过它。放行需要"进程已死"的判据（`run.json` mtime + 显式
+   `--stale-hours`），属独立增量。
+
+**顺带发现（未修）**：本机 ruff 0.16.8（uv.lock 锁定版本）对 HEAD 的 10 个既有文件报
+`would reformat`（如 `fixtures/sqlite_fixture.py` 的 EOF 空行、`reports/report.py` 的
+`pass_rate_ci95` 换行），不是本批引入；CI 的 `ruff format --check .` 若同样按锁定版本
+执行，这 10 个文件会让 checks job 红。需一次独立的 `chore(format)` 收口。

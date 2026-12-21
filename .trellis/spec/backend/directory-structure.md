@@ -40,6 +40,9 @@ web/                   # P5 前端（React + TS + shadcn/ui + Tailwind，bun 管
 | `cli/` | Typer 子命令（app.py 聚合 + commands/* 一命令族一模块） | 只做参数解析与退出码映射 |
 | `dev/` | mock server 等本地联调工具 | 不被生产代码 import |
 
+顶层辅助模块：`fsops.py`（文件树度量与删除，`fixtures/filesystem_fixture` 与
+`storage/gc` 共用；删除失败抛 `WorkspaceCleanupError`，Spec §29）。
+
 ## web/ 前端布局
 
 ```text
@@ -69,7 +72,7 @@ evals/pricing.yaml                                # PRD §59 模型单价（缺�
 .agent-eval/runs/<run_id>/run.json
   /case_runs/<case>.iter<N>.json     # 增量写（PRD §109.2）
   /traces/<case>.iter<N>.events.jsonl  # Raw Trace append-only（PRD §110）
-  /artifacts/<case>/iter<N>/         # fixture 工作目录
+  /artifacts/<case>/iter<N>/         # fixture 工作目录（workspace/ 是可回收草稿：storage gc）
   /report.json + gate.json + junit.xml + report.html + summary.md   # Spec §6.2 五产物
 .agent-eval/state/                   # 派生/台账：baselines.jsonl、experiments/、reviews.jsonl、drafts/
 .agent-eval/analytics.duckdb         # DuckDB 投影（可随时 rebuild，非事实源）

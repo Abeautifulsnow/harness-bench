@@ -13,6 +13,7 @@ import shutil
 from pathlib import Path
 
 from agent_eval.fixtures.base import FixtureHandle, FixtureProvider, resolve_fixture_dir
+from agent_eval.fsops import remove_tree
 from agent_eval.models.artifacts import ArtifactKind, SnapshotArtifact
 from agent_eval.models.case import EnvironmentSpec
 
@@ -65,9 +66,7 @@ def _manifest(root: Path) -> dict[str, Signature]:
     return manifest
 
 
-def _diff_manifest(
-    before: dict[str, Signature], after: dict[str, Signature]
-) -> dict[str, str]:
+def _diff_manifest(before: dict[str, Signature], after: dict[str, Signature]) -> dict[str, str]:
     """返回 {相对路径: added|modified|deleted}（按路径排序，结论可复现）。"""
     changes: dict[str, str] = {}
     for rel, signature in after.items():
@@ -118,7 +117,9 @@ class FilesystemFixture(FixtureProvider):
         return [changes_artifact, *contents]
 
     async def cleanup(self, handle: FixtureHandle) -> None:
-        shutil.rmtree(handle.workdir, ignore_errors=True)
+        # 不吞删除失败（Spec §29.1）：残留会原样留在 artifacts/<case>/iter<N>/workspace，
+        # 由 Runner 记进 artifact_notes、由 `agent-eval storage gc` 回收。
+        remove_tree(handle.workdir)
 
 
 def _changes_artifact(

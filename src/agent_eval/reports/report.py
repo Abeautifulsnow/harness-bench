@@ -63,9 +63,7 @@ def build_report(aggregate: RunAggregate) -> dict[str, Any]:
         },
         "cost": aggregate.cost.as_dict(),
         "metrics": aggregate.metrics,
-        "pass_rate_ci95": (
-            list(aggregate.pass_rate_ci95) if aggregate.pass_rate_ci95 else None
-        ),
+        "pass_rate_ci95": (list(aggregate.pass_rate_ci95) if aggregate.pass_rate_ci95 else None),
         "started_at": run.started_at.isoformat(),
         "finished_at": (run.finished_at or datetime.now().astimezone()).isoformat(),
         "cases": [_case_payload(case) for case in aggregate.cases],
@@ -352,6 +350,13 @@ def render_summary(report: dict[str, Any], gate: GateReport | None = None) -> st
                 f"- `{case['case_id']}` iter{item['iteration']} [{item['name']}]"
                 f"({item['path']}) — {item['kind']}, {item['bytes']} bytes"
             )
+    # Spec §29.1：现场缺口的记账。与"现场指针"分开列——指针说现场在哪，
+    # notes 说为什么这里没有现场（清理没删干净 / 快照采不到）。
+    notes = [(case, note) for case in report["cases"] for note in case.get("artifact_notes", [])]
+    if notes:
+        lines += ["", "## Case Artifact Notes (现场缺口)", ""]
+        for case, note in notes:
+            lines.append(f"- `{case['case_id']}`: {note}")
     flaky = [c["case_id"] for c in report["cases"] if c["stability"] == Stability.FLAKY.value]
     if flaky:
         lines += ["", "## Flaky Cases (PRD §32)", ""]

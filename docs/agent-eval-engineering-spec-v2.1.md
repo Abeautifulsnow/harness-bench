@@ -11,6 +11,7 @@
 > V2.7 增补 §26.8 judge 配置指纹与校准标注升级（§26 Judge Calibration 主体为
 > 2026-10-15 批次增补，版本链顺延至此统一编号）；
 > V2.8 增补 §26.9 生产 policy 指纹与 judge 版本回归；
+> V2.9 增补 §29 现场生命周期与工作区回收（cleanup 失败记账 + `storage gc`）；
 > V2.1 的复核修订见 §10.1）
 > 上游文档：`agent-evaluation-regression-platform-engineering-prd-v2.md`（下称 PRD V2.0，保持有效，不因本文档作废）
 > 状态：Engineering Ready
@@ -3041,4 +3042,56 @@ judge 的 FAIL 不能当根因输入——把它显性标成未定，比给它�
 - 判定：`score >= threshold` → pass，否则 fail；不拿"没给分"折算成 0。
 - 台账：`item_id` 带 replay_id（同 run 两次重放不撞）、`ReplayStore` id 白名单。
 - CLI：`--dry-run` 不需要凭据；缺凭据 exit 3 且指名缺哪个变量。
+- 全量 `uv run pytest` 与 ruff 双绿。
+
+---
+
+# 29. 现场生命周期与工作区回收（Workspace Hygiene）
+
+> 版本：V2.9（2026-12-21）。来源：磁盘与现场链路核查——`.agent-eval` 69 个 run 共
+> 272.5 MB，其中**单条 case 的一个 iteration 残留 262.13 MB workspace**（1645 个文件，
+> 含 88 MB 的 `node.exe`）；`rmtree(..., ignore_errors=True)` 让删除失败完全无声；
+> 全仓没有回收命令。
+
+## 29.1 清理失败是记账，不是判定
+
+`FilesystemFixture.cleanup` 必须走 `fsops.remove_tree`（`rmtree(onexc=...)` + 清只读位
+重试一次），失败抛 `WorkspaceCleanupError`。Runner 在 `finally` 里捕获它（以及第三方
+provider 抛出的任何异常），写进 `CaseRunResult.artifact_notes`，前缀固定两种：
+
+- `workspace cleanup incomplete:` —— 目录还在，消息含路径 / 剩余文件数 / 首条错误；
+- `fixture cleanup failed:` —— provider 自己坏了。
+
+两者与 §21.2 的 `snapshot unavailable:` / `fixture snapshot failed:` 并列，**不改变**
+case status、verdict、gate 与 exit code。理由同源：环境没收拾干净是现场问题，不是这次
+执行没跑成；把它升成 infra 会让"agent 失败"与"磁盘没清"在报告上长得一样。
+
+`artifact_notes` 必须进 report.json 的 per-case 行（`CaseAggregate.artifact_notes`）、
+summary.md 的「Case Artifact Notes (现场缺口)」小节与 report.html 的「现场」列。
+只进 REST 不够：CI 只拿报告的人看不到这条记账。
+
+## 29.2 `storage gc`：只回收 workspace 草稿
+
+`agent-eval storage gc [--data-dir] [--apply] [--json]`：
+
+- **范围**：`runs/<run>/artifacts/<case>/iter<N>/workspace/`。不删 `run.json`、
+  `case_runs/`、`traces/`、`artifacts/<case>/iter<N>/artifacts/**`——那些是已索引的
+  事实，删掉会让报告里的指针悬空；
+- **跳过**：`status in {queued, running}`、`run.json` 缺失/损坏（不可判定 ≠ 已结束）、
+  解析后跑到 runs 根之外的路径（symlink 边界在 `resolve()` 之后判，不看字符串前缀）。
+  停在 `running` 的崩溃 run 因此也不会被回收（本机实测存在）：放行需要"进程已死"的
+  判据（如 `run.json` mtime 超过 N 小时 + 显式 `--stale-hours`），属独立增量——
+  宁可多留一份草稿，也不猜；
+- **可预演**：缺省 dry-run（只列表与合计），`--apply` 才落盘；`--json` 输出
+  `targets / skipped / totals`（apply 时附 `removed / failures / freed_bytes`）；
+- **失败响亮**：删除失败逐个列出并以 exit 2 结束，绝不吞成"已回收"；
+- **幂等**：删除后再跑，targets 为空。
+
+## 29.3 验收与测试锚点
+
+- `remove_tree` 失败消息含路径 + 剩余文件数 + 首条错误；失败时目录仍在（不假装删掉）；
+- Runner：cleanup 抛 `WorkspaceCleanupError` 时 case 仍 PASS，note 同时出现在
+  case_runs JSON、report.json、summary.md、report.html 四处；
+- gc：dry-run 不删 / apply 删 workspace 但保留 artifacts 与 run.json / running 跳过 /
+  坏 run.json 跳过 / 越界跳过 / 重复执行幂等 / 删除失败 exit 2；
 - 全量 `uv run pytest` 与 ruff 双绿。

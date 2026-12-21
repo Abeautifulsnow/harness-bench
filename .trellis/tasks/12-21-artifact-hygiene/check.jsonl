@@ -1,0 +1,3 @@
+{"file": ".trellis/spec/backend/quality-guidelines.md", "reason": "质量门槛：pytest / ruff 全绿，且不得新增吞异常的删除写法"}
+{"file": "docs/agent-eval-engineering-spec-v2.1.md", "reason": "Spec §29.3 验收：失败消息可读、notes 四处可见、gc 跳过与 exit 2"}
+{"file": ".trellis/spec/backend/error-handling.md", "reason": "复核清理失败没有改变 exit code / verdict 语义"}

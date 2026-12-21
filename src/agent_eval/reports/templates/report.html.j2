@@ -203,7 +203,7 @@
       <td>{{ case.tokens_mean }}</td>
       <td>{{ case.latency_mean }} ms</td>
       <td>{{ case.blocking_failures | length }}</td>
-      <td>{% if case.artifacts %}{% for item in case.artifacts %}<a href="{{ item.path }}" class="muted">{{ item.name }}</a>{% if not loop.last %} · {% endif %}{% endfor %}{% else %}<span class="muted">—</span>{% endif %}</td>
+      <td>{% if case.artifacts %}{% for item in case.artifacts %}<a href="{{ item.path }}" class="muted">{{ item.name }}</a>{% if not loop.last %} · {% endif %}{% endfor %}{% else %}<span class="muted">—</span>{% endif %}{% if case.artifact_notes %}<div class="warn" style="margin-top:6px" title="{{ case.artifact_notes | join(' | ') }}">⚠ 现场缺口 {{ case.artifact_notes | length }}</div>{% endif %}</td>
     </tr>
   {% endfor %}
   </tbody>
