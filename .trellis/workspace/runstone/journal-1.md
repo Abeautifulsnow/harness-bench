@@ -1340,3 +1340,36 @@ cleanup 失败不再被 ignore_errors 吞掉（WorkspaceCleanupError → artifac
 ### Next Steps
 
 - None - task complete
+
+
+## Session 23: 评审修复：POSIX 只读位 / runs 边界 / 非对象 JSON
+
+**Date**: 2026-12-21
+**Task**: 评审修复：POSIX 只读位 / runs 边界 / 非对象 JSON
+**Branch**: `main`
+
+### Summary
+
+review-workflow 复审 4 个提交后发现并修复 3 个 important：#I01 remove_tree 在 POSIX 上把目录 chmod 成 0o200（去 x），改按目录 0o700/文件 0o600；#I02 storage migrate 可经 junction 改写盘外文档，is_within 上提到 fsops 与 gc 共用并前置守卫；#I03 非对象根 JSON 让 migrate traceback、list_runs 退化为 AttributeError，upgrade 显式拒读。另 #C01 单字母变量、#C02 错误记账。新增 6 条回归测试；全量 960 passed / 1 failed（cap-plus-one 为 DLP 已知边界）。
+
+### Main Changes
+
+(Add details)
+
+### Git Commits
+
+| Hash | Message |
+|------|---------|
+| `84a4815` | (see git log) |
+
+### Testing
+
+- [OK] (Add test results)
+
+### Status
+
+[OK] **Completed**
+
+### Next Steps
+
+- None - task complete

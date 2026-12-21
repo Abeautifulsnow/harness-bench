@@ -8,7 +8,7 @@
 
 <!-- @@@auto:current-status -->
 - **Active File**: `journal-1.md`
-- **Total Sessions**: 22
+- **Total Sessions**: 23
 - **Last Active**: 2026-12-21
 <!-- @@@/auto:current-status -->
 
@@ -19,7 +19,7 @@
 <!-- @@@auto:active-documents -->
 | File | Lines | Status |
 |------|-------|--------|
-| `journal-1.md` | ~1342 | Active |
+| `journal-1.md` | ~1375 | Active |
 <!-- @@@/auto:active-documents -->
 
 ---
@@ -29,6 +29,7 @@
 <!-- @@@auto:session-history -->
 | # | Date | Title | Commits | Branch |
 |---|------|-------|---------|--------|
+| 23 | 2026-12-21 | 评审修复：POSIX 只读位 / runs 边界 / 非对象 JSON | `84a4815` | `main` |
 | 22 | 2026-12-21 | ruff 格式收口 + 落盘 schema 版本（Spec §30） | `3840377`, `e029e0a` | `main` |
 | 21 | 2026-12-21 | 现场清理可见 + storage gc + 逻辑字节数（Spec §29 / §29.4） | `7baf97d`, `e736709` | `main` |
 | 20 | 2026-12-08 | 诊断结论层（failure diagnosis）：从失败分类到有证据的根因 | `d1df746` | `main` |
