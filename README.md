@@ -81,6 +81,7 @@ uv run agent-eval storage gc --apply    # 回收（只删 workspace 草稿，不
 ```
 
 CI（`.github/workflows/`）：PR 与 main 分支跑 lint + 全量测试 + 前端构建 +
-fake agent 冒烟评测并执行 pr / main Gate；main 分支缓存 `.agent-eval` 数据目录
+fake agent 冒烟评测并执行 pr / main Gate（另有一条 Windows 全量测试线，覆盖
+路径分隔、只读位、目录清理这类只在本机暴露的平台差异）；main 分支缓存 `.agent-eval` 数据目录
 累积 main-latest baseline；nightly 跑 repeat=3 主门禁评测；release 为手动触发
 （需显式 pin baseline run，符合 release Gate 的 fail-fast 契约）。

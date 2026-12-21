@@ -16,6 +16,7 @@ from __future__ import annotations
 import json
 from datetime import datetime
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 import yaml
@@ -779,6 +780,44 @@ class TestWorkspaceCleanup:
 
     def test_remove_tree_is_a_noop_for_missing_paths(self, tmp_path: Path) -> None:
         remove_tree(tmp_path / "never-existed")
+
+
+class TestManifestSignature:
+    """Spec §29.4：字节数取"读到的长度"，不取 st_size。"""
+
+    def test_size_survives_an_inflated_stat(self, tmp_path: Path, monkeypatch) -> None:
+        """透明加密主机上 stat 报落盘长度（+4096）；清单必须记逻辑长度。"""
+        root = tmp_path / "workspace"
+        root.mkdir()
+        (root / "notes.txt").write_bytes(b"hello")
+        real_stat = Path.stat
+
+        def _inflated(self: Path, *args, **kwargs):
+            st = real_stat(self, *args, **kwargs)
+            return SimpleNamespace(st_mode=st.st_mode, st_size=st.st_size + 4096)
+
+        monkeypatch.setattr(Path, "stat", _inflated)
+        manifest = fs_mod._manifest(root)
+        assert manifest["notes.txt"][0] == 5
+
+    def test_unreadable_file_keeps_its_stat_size_and_is_marked(
+        self, tmp_path: Path, monkeypatch
+    ) -> None:
+        """读不到 ≠ 不存在：退回 st_size 且摘要标 unreadable（既有语义）。"""
+        root = tmp_path / "workspace"
+        root.mkdir()
+        target = root / "secret.bin"
+        target.write_bytes(b"x")
+        real_open = Path.open
+
+        def _denied(self: Path, *args, **kwargs):
+            if self == target:
+                raise PermissionError("denied")
+            return real_open(self, *args, **kwargs)
+
+        monkeypatch.setattr(Path, "open", _denied)
+        manifest = fs_mod._manifest(root)
+        assert manifest["secret.bin"] == (1, "unreadable")
 
 
 # ------------------------------------------------------------------- API

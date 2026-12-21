@@ -32,23 +32,39 @@ _CONTENT_DIR = "files"
 
 # 初态清单的签名：字节数 + **全文件**内容摘要。用摘要而不是 mtime——mtime 在
 # copytree / checkout / 容器挂载下都会抖，把"没改过"判成"改过"会制造假差异；
-# 摘要也不能只取头部省时间，那会把头之后的就地改写漏判成"没改过"（见 _digest）。
+# 摘要也不能只取头部省时间，那会把头之后的就地改写漏判成"没改过"（见 _signature）。
 Signature = tuple[int, str]
 
 
-def _digest(path: Path) -> str:
-    """全文件 sha256[:16]，流式读取、**不设上限**。
+# 摘要读取的块大小：内存不随文件大小涨。
+_CHUNK_BYTES = 1024 * 1024
 
-    这里不能"只摘前 N 字节"省时间：截断的摘要会把 N 之后的就地改写漏判成
-    "没改过"——一份 2MiB、大小不变的日志在中段被改 100 字节，changes 清单就
-    会说"无变更"，而那是**静默的假结论**。漏判比误报危险（与语义 diff 约束
-    同源），所以宁可多读。file_digest 分块读取，内存不随文件大小涨。
+
+def _signature(path: Path) -> Signature | None:
+    """``(逻辑字节数, 摘要)``：一次流式读取同时计数与摘要。
+
+    字节数**不取** ``st_size``（Spec §29.4）：透明加密（DLP）主机上 ``stat`` 报的是
+    落盘长度（本机实测恒定 +4096），读取返回的才是逻辑内容。两者混用会让 changes
+    清单、截断说明与报告里的 bytes 偏大，且同一份文件在不同呈现面不一致。摘要本来
+    就要全文件读一遍，顺手计数不增加 IO。
+
+    读失败时退回 ``st_size`` + 摘要 ``"unreadable"``（"读不到但存在"是既有语义）；
+    ``st_size`` 也失败（并发删除）返回 ``None``，由调用方跳过——不能把消失的文件
+    记成 0 字节的 "modified"。
     """
+    hasher = hashlib.sha256()
+    size = 0
     try:
         with path.open("rb") as fh:
-            return hashlib.file_digest(fh, "sha256").hexdigest()[:16]
+            while chunk := fh.read(_CHUNK_BYTES):
+                size += len(chunk)
+                hasher.update(chunk)
     except OSError:
-        return "unreadable"
+        try:
+            return (path.stat().st_size, "unreadable")
+        except OSError:
+            return None
+    return (size, hasher.hexdigest()[:16])
 
 
 def _manifest(root: Path) -> dict[str, Signature]:
@@ -58,11 +74,10 @@ def _manifest(root: Path) -> dict[str, Signature]:
     for path in sorted(root.rglob("*")):
         if not path.is_file():
             continue
-        try:
-            size = path.stat().st_size
-        except OSError:  # 并发删除：跳过而不是让整次快照失败
+        signature = _signature(path)
+        if signature is None:  # 并发删除：跳过而不是让整次快照失败
             continue
-        manifest[path.relative_to(root).as_posix()] = (size, _digest(path))
+        manifest[path.relative_to(root).as_posix()] = signature
     return manifest
 
 

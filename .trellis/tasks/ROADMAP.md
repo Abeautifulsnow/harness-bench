@@ -866,3 +866,18 @@ near-threshold 样本缺失 → 阈值拟合继续挂起；judge 类诊断归因
 `would reformat`（如 `fixtures/sqlite_fixture.py` 的 EOF 空行、`reports/report.py` 的
 `pass_rate_ci95` 换行），不是本批引入；CI 的 `ruff format --check .` 若同样按锁定版本
 执行，这 10 个文件会让 checks job 红。需一次独立的 `chore(format)` 收口。
+
+### 批次二（同日）：字节数取逻辑长度 + Windows CI（Spec §29.4）
+
+| 切片 | 内容 | 状态 |
+| --- | --- | --- |
+| A 逻辑长度 | `_signature`：一次流式读取同时产 `(size, digest)`；读失败退回 `st_size` + `unreadable`，并发删除跳过 | ✅ |
+| B Windows CI | `ci.yml` 新增 `checks-windows`（`uv sync` + `pytest`，timeout 30） | ✅ |
+| C 测试 | "stat 多 4096 时清单仍记逻辑长度" + "读不到时保留 st_size 且标 unreadable" | ✅ |
+
+实测：`test_artifacts.py` 在本机从 4 红降到 1 红——`exact-cap` 随逻辑长度转绿，
+`cap-plus-one` 是"文件大于 cap+1 时 preview 只能信 stat"的已知边界（契约 §29.4 末段），
+在无 DLP 的机器（含 Windows CI）上应为绿。
+
+**仍未做**：preview `bytes` 在大文件上的真实尺寸（要回答"全读还是受限探测"），
+属独立增量；"DLP 偏移"不写进产品代码与断言。

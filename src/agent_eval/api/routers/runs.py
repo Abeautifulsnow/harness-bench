@@ -525,17 +525,18 @@ def case_artifact_content(
         )
     try:
         # 只读上限 +1 字节：预览是"按需读"。trace 这类产物不受 fixture 的内容
-        # 上限约束，整文件 read_bytes() 会把它全部拉进内存；bytes 报真实大小，
-        # 让"截断了多少"可算。
-        size = path.stat().st_size
+        # 上限约束，整文件 read_bytes() 会把它全部拉进内存。
         with path.open("rb") as fh:
             raw = fh.read(MAX_PREVIEW_BYTES + 1)
+        truncated = len(raw) > MAX_PREVIEW_BYTES
+        # 读全了就按读到的长度报（Spec §29.4：透明加密主机上 st_size 会多一个
+        # 固定头）；只读 cap+1 时无法得知真实大小，退回 st_size——契约写明的边界。
+        size = len(raw) if not truncated else path.stat().st_size
     except OSError:
         # 索引判定与真实读取之间文件可能消失：仍按"取不到"回 404，不是 500。
         raise HTTPException(
             status_code=404, detail=f"artifact file missing on disk: {name}"
         ) from None
-    truncated = len(raw) > MAX_PREVIEW_BYTES
     return CaseArtifactContent(
         name=name,
         content_type=content_type,

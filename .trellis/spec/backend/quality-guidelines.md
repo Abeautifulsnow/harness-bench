@@ -46,6 +46,9 @@ judge 行为的用例标 `@pytest.mark.real_judge` 退出该夹具。装了 deep
    把"没删掉"与"删掉了"在调用方变成同形——实测一条 case 残留 262 MB workspace 而报告
    无任何痕迹。清理失败必须写进 `artifact_notes`（报告可见）并由 `storage gc` 可回收；
    不许新增"吞掉删除异常"的写法。
+11. **字节数取"读到的长度"，不取 `st_size`**（Spec §29.4）：透明加密主机上 `stat` 报的
+   是落盘长度（本机实测 +4096），读取返回的才是逻辑内容；`_manifest` 的 `(size, digest)`
+   必须在同一次流式读取里一起产出。
 
 ## 门禁约束（PRD §108，Spec §15）
 

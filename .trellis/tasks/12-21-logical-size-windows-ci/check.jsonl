@@ -1,0 +1,2 @@
+{"file": ".trellis/spec/backend/quality-guidelines.md", "reason": "质量门槛：pytest / ruff；字节数来源的机械约束"}
+{"file": "docs/agent-eval-engineering-spec-v2.1.md", "reason": "Spec §29.4 验收：stat 撒谎时取逻辑长度；preview 边界不写进断言"}

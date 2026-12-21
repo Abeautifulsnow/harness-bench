@@ -3095,3 +3095,18 @@ summary.md 的「Case Artifact Notes (现场缺口)」小节与 report.html 的�
 - gc：dry-run 不删 / apply 删 workspace 但保留 artifacts 与 run.json / running 跳过 /
   坏 run.json 跳过 / 越界跳过 / 重复执行幂等 / 删除失败 exit 2；
 - 全量 `uv run pytest` 与 ruff 双绿。
+
+## 29.4 字节数的来源：逻辑长度，不是 st_size
+
+`_manifest` 的 `(size, digest)` 在同一次流式读取里计数（读多少算多少），**不再用
+`st_size`**。透明加密（DLP）主机上 `stat` 报的是落盘长度（本机实测恒定 +4096），
+读取返回的才是逻辑内容；混用会让 changes 清单、截断说明与报告里的 bytes 偏大，
+且同一份文件在不同呈现面不一致。读文件本来就要读一遍（摘要是全文件的），
+计数不增加 IO。
+
+读失败时退回 `st_size` 且摘要记 `"unreadable"`（"读不到但存在"是既有语义）；
+`st_size` 也失败（并发删除）则跳过该条目，不把消失的文件记成 0 字节的 modified。
+
+**已知边界**：preview 端点的 `bytes` 在"文件大于 cap+1"时仍只能取 `st_size`
+（不可能为了报尺寸再全读一遍），DLP 主机上因此偏大；这是环境边界，不写进断言，
+也不为它改 API 契约。
