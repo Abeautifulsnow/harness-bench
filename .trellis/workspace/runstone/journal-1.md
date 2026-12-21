@@ -1306,3 +1306,37 @@ cleanup 失败不再被 ignore_errors 吞掉（WorkspaceCleanupError → artifac
 ### Next Steps
 
 - None - task complete
+
+
+## Session 22: ruff 格式收口 + 落盘 schema 版本（Spec §30）
+
+**Date**: 2026-12-21
+**Task**: ruff 格式收口 + 落盘 schema 版本（Spec §30）
+**Branch**: `main`
+
+### Summary
+
+按锁定 ruff 0.16.8 收口 12 个既有文件的格式漂移（只重排）；run.json / case_runs 加 schema_version，读路径统一 upgrade（未来版本拒读、list_runs 不再吞 InvalidCallError），storage migrate 只补版本（dry-run 默认/幂等）。真实 .agent-eval dry-run 报 655 个待补文件，未 --apply。
+
+### Main Changes
+
+(Add details)
+
+### Git Commits
+
+| Hash | Message |
+|------|---------|
+| `3840377` | (see git log) |
+| `e029e0a` | (see git log) |
+
+### Testing
+
+- [OK] (Add test results)
+
+### Status
+
+[OK] **Completed**
+
+### Next Steps
+
+- None - task complete
