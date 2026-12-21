@@ -781,6 +781,25 @@ class TestWorkspaceCleanup:
     def test_remove_tree_is_a_noop_for_missing_paths(self, tmp_path: Path) -> None:
         remove_tree(tmp_path / "never-existed")
 
+    def test_retry_keeps_directory_executable(self, tmp_path: Path, monkeypatch) -> None:
+        """POSIX 上 chmod(0o200) 会去掉目录的 x；重试必须用 0o700。"""
+        target = tmp_path / "workspace" / "nested"
+        target.mkdir(parents=True)
+        calls: list[int] = []
+
+        def _record(_path: str, mode: int) -> None:
+            calls.append(mode)
+
+        monkeypatch.setattr(fsops.os, "chmod", _record)
+        fsops._make_writable(str(target))
+        assert calls == [0o700]
+
+        calls.clear()
+        node = tmp_path / "node.exe"
+        node.write_bytes(b"x")
+        fsops._make_writable(str(node))
+        assert calls == [0o600]
+
 
 class TestManifestSignature:
     """Spec §29.4：字节数取"读到的长度"，不取 st_size。"""

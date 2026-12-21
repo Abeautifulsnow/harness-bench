@@ -101,6 +101,11 @@ class TestUpgrade:
         with pytest.raises(InvalidCallError):
             schema_mod.upgrade("not_a_document", {})
 
+    def test_non_object_payload_is_rejected(self) -> None:
+        with pytest.raises(InvalidCallError) as excinfo:
+            schema_mod.upgrade("run", ["not", "an", "object"])
+        assert "JSON 对象" in excinfo.value.message
+
 
 class TestStoreReads:
     def test_legacy_run_documents_still_load(self, tmp_path: Path) -> None:
@@ -123,6 +128,19 @@ class TestStoreReads:
     def test_corrupt_run_json_is_still_skipped(self, tmp_path: Path) -> None:
         run_dir = _write_run(tmp_path)
         (run_dir / "run.json").write_text("{not json", encoding="utf-8")
+        assert RunStore(tmp_path / "runs").list_runs() == []
+
+    def test_non_object_document_is_rejected_on_load(self, tmp_path: Path) -> None:
+        run_dir = _write_run(tmp_path)
+        (run_dir / "run.json").write_text("[]", encoding="utf-8")
+        with pytest.raises(InvalidCallError) as excinfo:
+            RunStore(tmp_path / "runs").load_run("run_schema")
+        assert "JSON 对象" in excinfo.value.message
+
+    def test_non_object_document_is_skipped_by_listing(self, tmp_path: Path) -> None:
+        """非对象根属于坏文档，与撕裂写同处置；不能退化成 AttributeError。"""
+        run_dir = _write_run(tmp_path)
+        (run_dir / "run.json").write_text("[]", encoding="utf-8")
         assert RunStore(tmp_path / "runs").list_runs() == []
 
 
@@ -167,3 +185,27 @@ class TestMigrateCli:
         assert payload["ok"] == 0
         assert len(payload["pending"]) == 2
         assert payload["apply"]["stamped"] == 2
+
+    def test_non_object_document_is_reported_not_raised(self, tmp_path: Path) -> None:
+        run_dir = _write_run(tmp_path)
+        (run_dir / "run.json").write_text("[]", encoding="utf-8")
+        result = cli.invoke(app, ["storage", "migrate", "--data-dir", str(tmp_path), "--apply"])
+        assert result.exit_code == 2
+        assert "unreadable" in result.output
+        assert (run_dir / "run.json").read_text(encoding="utf-8") == "[]"
+
+    def test_document_outside_runs_root_is_never_written(self, tmp_path: Path, monkeypatch) -> None:
+        outside = tmp_path.parent / f"{tmp_path.name}-outside" / "run.json"
+        outside.parent.mkdir()
+        outside.write_text(json.dumps(_run_payload()), encoding="utf-8")
+        monkeypatch.setattr(
+            schema_mod,
+            "iter_documents",
+            lambda _root: iter([schema_mod.Document(path=outside, kind="run")]),
+        )
+        scan = schema_mod.scan_documents(tmp_path / "runs")
+        assert len(scan.invalid) == 1
+        assert "outside runs root" in scan.invalid[0][1]
+        result = schema_mod.apply_documents(scan)
+        assert result.stamped == 0
+        assert "schema_version" not in outside.read_text(encoding="utf-8")

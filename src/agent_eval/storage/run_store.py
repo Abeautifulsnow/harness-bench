@@ -131,7 +131,10 @@ class RunStore:
             meta_path = run_dir / "run.json"
             if meta_path.is_file():
                 try:
-                    metas.append(RunMetadata.model_validate(upgrade("run", read_json(meta_path))))
+                    payload = read_json(meta_path)
+                    if not isinstance(payload, dict):
+                        continue  # 非对象根 = 坏文档，与撕裂写同处置
+                    metas.append(RunMetadata.model_validate(upgrade("run", payload)))
                 except (OSError, ValueError):
                     # 撕裂写 / 坏 JSON：跳过而不是让整个列表失败（既有语义）。
                     # InvalidCallError 刻意**不**在此列：未来版本的数据目录读不了，

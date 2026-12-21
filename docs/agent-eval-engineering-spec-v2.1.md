@@ -3141,6 +3141,8 @@ summary.md 的「Case Artifact Notes (现场缺口)」小节与 report.html 的�
 4. `list_runs` 的容错只覆盖撕裂写 / 坏 JSON（`OSError` / `ValueError`）；
    `InvalidCallError` 必须冒泡——未来版本的数据目录读不了，静默跳过会让 run
    在列表里凭空消失。
+5. **非对象根**（JSON 数组 / 标量）视为坏文档：`list_runs` 跳过、`migrate` 记
+   `unreadable`，与撕裂写同处置；不能让 `AttributeError` 穿透成 500 或 traceback。
 
 ## 30.3 `storage migrate`
 
@@ -3149,7 +3151,9 @@ summary.md 的「Case Artifact Notes (现场缺口)」小节与 report.html 的�
 
 - 缺省 dry-run；`--apply` 才落盘，幂等；
 - **只补版本**，不改任何内容（迁移是纯函数，写回的是同字段 + 版本）；
-- 未来版本 / 坏 JSON 进 `unreadable` 列表并以 exit 2 结束；
+- 未来版本 / 坏 JSON / 非对象根进 `unreadable` 列表并以 exit 2 结束；
+- 扫描前先做 runs 根边界校验（`fsops.is_within`）：symlink / junction 指到盘外的
+  文档计入 `unreadable`，**不读也不写**（与 `storage gc` 同一守卫）；
 - `--json` 输出 `pending / ok / invalid`，apply 时附 `apply{stamped, failures}`。
 
 迁移表现在为空（v1 是首版）。下一次破坏性改动必须补
@@ -3160,4 +3164,5 @@ summary.md 的「Case Artifact Notes (现场缺口)」小节与 report.html 的�
 - 旧文件（无版本）能读且读出的对象 `schema_version == 1`；
 - v2 文件在 `load_run` / `list_runs` / `migrate` 三处都被识别为不可读（exit 3 / exit 2）；
 - 迁移链：注册 v1→v2 后 payload 带新字段且版本变 2；缺步骤时消息指名 `v1→v2`；
-- `migrate`：dry-run 不写盘、apply 幂等、坏文件 exit 2、`--json` 可解析。
+- `migrate`：dry-run 不写盘、apply 幂等、坏文件 exit 2、`--json` 可解析；
+- 非对象根与越界链接（symlink/junction）都不被 `--apply` 改写。

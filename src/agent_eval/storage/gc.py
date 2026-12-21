@@ -18,7 +18,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from agent_eval.errors import WorkspaceCleanupError
-from agent_eval.fsops import measure_tree, remove_tree
+from agent_eval.fsops import is_within, measure_tree, remove_tree
 
 # 这些状态下的 run 可能正在写 workspace，gc 一律不碰。
 ACTIVE_STATUSES = frozenset({"queued", "running"})
@@ -88,20 +88,6 @@ class GcResult:
             "freed_bytes": self.freed_bytes,
             "freed_files": self.freed_files,
         }
-
-
-def is_within(child: Path, root: Path) -> bool:
-    """``child`` 解析后必须严格位于 ``root`` 之内（``root`` 自身不算）。
-
-    glob 出来的路径看着都在 runs 下，但 workspace 里可能有指向盘外的 symlink；
-    回收是删除操作，边界必须在 resolve 之后判，不能只看字符串前缀。
-    """
-    try:
-        resolved_child = child.resolve()
-        resolved_root = root.resolve()
-    except OSError:
-        return False
-    return resolved_child != resolved_root and resolved_root in resolved_child.parents
 
 
 def _run_status(meta_path: Path) -> str | None:

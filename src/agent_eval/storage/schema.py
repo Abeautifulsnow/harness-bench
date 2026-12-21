@@ -19,6 +19,7 @@ from pathlib import Path
 from typing import Any
 
 from agent_eval.errors import InvalidCallError
+from agent_eval.fsops import is_within
 from agent_eval.models.results import CASE_RUN_SCHEMA_VERSION
 from agent_eval.models.run import RUN_SCHEMA_VERSION
 from agent_eval.storage.jsonio import read_json, write_json
@@ -38,6 +39,10 @@ MIGRATIONS: dict[str, dict[int, Callable[[dict[str, Any]], dict[str, Any]]]] = {
 
 def declared_version(kind: str, payload: dict[str, Any]) -> int:
     """payload 声明的版本；缺失 = 1（首版之前写出的文件）。"""
+    if not isinstance(payload, dict):
+        raise InvalidCallError(
+            f"{kind} 文档必须是 JSON 对象，实际是 {type(payload).__name__}（Spec §30）"
+        )
     value = payload.get("schema_version", 1)
     if not isinstance(value, int) or isinstance(value, bool) or value < 1:
         raise InvalidCallError(f"{kind} 的 schema_version 非法：{value!r}（Spec §30）")
@@ -123,6 +128,12 @@ def scan_documents(runs_root: Path) -> SchemaScan:
     """哪些文件缺显式版本、哪些已经可读、哪些本机读不了（未来版本 / 坏 JSON）。"""
     scan = SchemaScan(runs_root=runs_root)
     for document in iter_documents(runs_root):
+        if not is_within(document.path, runs_root):
+            # symlink / junction 能 glob 进来，但不在数据目录内：不读也不写
+            scan.invalid.append(
+                (document.path, "outside runs root（symlink/junction 边界，Spec §30.3）")
+            )
+            continue
         try:
             payload = read_json(document.path)
             upgrade(document.kind, payload)

@@ -52,7 +52,11 @@ judge 行为的用例标 `@pytest.mark.real_judge` 退出该夹具。装了 deep
 12. **落盘文档必须带 `schema_version`，读路径必须走 `upgrade()`**（Spec §30）：
    缺版本按 v1 处理，版本更高一律 `InvalidCallError`（exit 3），不许把新字段当默认值
    静默读；`list_runs` 之类"跳过坏文件"的容错不得吞掉这个异常。新增落盘类型时
-   同批登记 `storage/schema.py::CURRENT` 与 `MIGRATIONS`。
+   同批登记 `storage/schema.py::CURRENT` 与 `MIGRATIONS`；非对象根（数组/标量）
+   按坏文档处置——跳过或记 `unreadable`，不允许 `AttributeError` 穿透。
+13. **遍历落盘路径的命令先做边界校验**（Spec §30.3）：`glob` 会穿过 symlink /
+   junction；`storage gc` 的删除与 `storage migrate` 的改写都必须先
+   `fsops.is_within`，把盘外文档记成 invalid/unreadable，不读也不写。
 
 ## 门禁约束（PRD §108，Spec §15）
 

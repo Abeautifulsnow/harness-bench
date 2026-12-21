@@ -14,7 +14,6 @@ from __future__ import annotations
 import contextlib
 import os
 import shutil
-import stat
 from pathlib import Path
 
 from agent_eval.errors import WorkspaceCleanupError
@@ -42,6 +41,27 @@ def measure_tree(path: Path) -> tuple[int, int]:
     return (files, total)
 
 
+def is_within(child: Path, root: Path) -> bool:
+    """``child`` 解析后必须严格位于 ``root`` 之内（``root`` 自身不算）。
+
+    glob 出来的路径看着都在 runs 下，但 symlink / junction 可以指到盘外；
+    删除与改写之前必须在 resolve 之后判，不能只看字符串前缀（Spec §21.4 / §30.3）。
+    """
+    try:
+        resolved_child = child.resolve()
+        resolved_root = root.resolve()
+    except OSError:
+        return False
+    return resolved_child != resolved_root and resolved_root in resolved_child.parents
+
+
+def _make_writable(target: str) -> None:
+    """清只读位；目录要保留 x（POSIX 下 ``chmod(0o200)`` 会让目录不可进入）。"""
+    mode = 0o700 if os.path.isdir(target) else 0o600
+    with contextlib.suppress(OSError):
+        os.chmod(target, mode)
+
+
 def remove_tree(path: Path) -> None:
     """删除整棵目录树；删不干净就抛 ``WorkspaceCleanupError``。
 
@@ -57,10 +77,8 @@ def remove_tree(path: Path) -> None:
         return
     errors: list[str] = []
 
-    def _retry_once(func, target: str, exc: BaseException) -> None:
-        errors.append(f"{target}: {exc}")
-        with contextlib.suppress(OSError):
-            os.chmod(target, stat.S_IWRITE)
+    def _retry_once(func, target: str, _exc: BaseException) -> None:
+        _make_writable(target)
         try:
             func(target)
         except OSError as retry_exc:
@@ -79,4 +97,4 @@ def remove_tree(path: Path) -> None:
         )
 
 
-__all__ = ["measure_tree", "remove_tree"]
+__all__ = ["is_within", "measure_tree", "remove_tree"]

@@ -174,8 +174,8 @@ def _merge_notes(iterations: list[CaseRunResult]) -> list[str]:
     （例如同一个 provider 的配置错误）只留一次。
     """
     notes: list[str] = []
-    for r in iterations:
-        for note in r.artifact_notes:
+    for result in iterations:
+        for note in result.artifact_notes:
             if note not in notes:
                 notes.append(note)
     return notes
