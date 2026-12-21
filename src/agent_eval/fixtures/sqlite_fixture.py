@@ -103,4 +103,3 @@ class SQLiteFixture(FixtureProvider):
             candidate = Path(f"{db_path}{suffix}")
             if candidate.exists():
                 candidate.unlink()
-

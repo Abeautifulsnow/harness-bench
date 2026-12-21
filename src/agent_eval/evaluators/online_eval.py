@@ -308,9 +308,7 @@ def align_policy_rows(rows_a: list[dict], rows_b: list[dict]) -> dict[str, Any]:
     for key in sorted(set(index_a) | set(index_b)):
         row_a = index_a.get(key)
         row_b = index_b.get(key)
-        counts = buckets.setdefault(
-            key[1], {"n": 0, "improvement": 0, "regression": 0, "same": 0}
-        )
+        counts = buckets.setdefault(key[1], {"n": 0, "improvement": 0, "regression": 0, "same": 0})
         if row_a is None or row_b is None:
             excluded["metric_unmatched"] += 1
             continue

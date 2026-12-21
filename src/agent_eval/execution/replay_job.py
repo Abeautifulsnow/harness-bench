@@ -92,9 +92,7 @@ async def run_replay(
         policy_id=policy_id,
     )
     replay_store = ReplayStore(data_root)
-    prompt, redactions = (
-        sanitize_text(pair.input or "") if sanitize else (pair.input or "", 0)
-    )
+    prompt, redactions = sanitize_text(pair.input or "") if sanitize else (pair.input or "", 0)
     replay_id = new_id("rp")
     started = time.monotonic()
     record = _initial_record(
@@ -273,14 +271,10 @@ def _resolve_case(case_id: str | None, meta: dict, trace_id: str) -> str:
         if len(cases) == 1:
             resolved = next(iter(cases))
         else:
-            raise ReplayRequestError(
-                f"trace {trace_id} has multiple cases; case_id is required"
-            )
+            raise ReplayRequestError(f"trace {trace_id} has multiple cases; case_id is required")
     resolved = str(resolved)
     if resolved not in (meta.get("cases") or {}):
-        raise ReplayRequestError(
-            f"unknown case in trace: {resolved}", status_code=404
-        )
+        raise ReplayRequestError(f"unknown case in trace: {resolved}", status_code=404)
     return resolved
 
 

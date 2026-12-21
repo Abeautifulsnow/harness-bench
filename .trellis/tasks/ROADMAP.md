@@ -862,10 +862,11 @@ near-threshold 样本缺失 → 阈值拟合继续挂起；judge 类诊断归因
    "不可判定不删"跳过它。放行需要"进程已死"的判据（`run.json` mtime + 显式
    `--stale-hours`），属独立增量。
 
-**顺带发现（未修）**：本机 ruff 0.16.8（uv.lock 锁定版本）对 HEAD 的 10 个既有文件报
-`would reformat`（如 `fixtures/sqlite_fixture.py` 的 EOF 空行、`reports/report.py` 的
-`pass_rate_ci95` 换行），不是本批引入；CI 的 `ruff format --check .` 若同样按锁定版本
-执行，这 10 个文件会让 checks job 红。需一次独立的 `chore(format)` 收口。
+**顺带发现（已收口）**：本机 ruff 0.16.8（uv.lock 锁定版本）对 HEAD 的 12 个既有文件
+（10 个 `src/` + 2 个 `tests/`）报 `would reformat`（如 `fixtures/sqlite_fixture.py` 的
+EOF 空行、`execution/service.py` 的元组换行），不是本批引入；CI 的
+`ruff format --check .` 会因此红。已由独立 `chore(format)` 提交收口——只重排，无语义改动；
+`ruff format --check`（经 stdin 逐文件核对）现在零漂移。
 
 ### 批次二（同日）：字节数取逻辑长度 + Windows CI（Spec §29.4）
 

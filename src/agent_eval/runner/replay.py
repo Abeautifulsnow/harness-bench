@@ -63,9 +63,7 @@ async def execute_replay(
         events: list[dict] = []
         try:
             async with asyncio.timeout(timeout_seconds):
-                async for event in adapter.run(
-                    session, AgentRequest(message=prompt, stream=True)
-                ):
+                async for event in adapter.run(session, AgentRequest(message=prompt, stream=True)):
                     events.append({**event.model_dump(mode="json"), "case_id": case_id})
         except TimeoutError:
             await _best_effort_cancel(adapter, session)

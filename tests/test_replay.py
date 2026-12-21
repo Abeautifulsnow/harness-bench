@@ -407,9 +407,7 @@ class TestReplayJobApi:
             assert settled["status"] == "succeeded", settled
             assert settled["replay_id"].startswith("rp_")
 
-            record = (
-                await client.get(f"/api/production/replays/{settled['replay_id']}")
-            ).json()
+            record = (await client.get(f"/api/production/replays/{settled['replay_id']}")).json()
             assert record["status"] == "completed"
             assert record["trace_id"] == trace_id
             assert record["comparison"]["tool_sequence_original"] == ["order.search"]
@@ -449,9 +447,7 @@ class TestReplayJobApi:
             assert created.status_code == 202, created.text
             eval_job_id = created.json()["job_id"]
             try:
-                assert (
-                    await client.get(f"/api/replay-runs/{eval_job_id}")
-                ).status_code == 404
+                assert (await client.get(f"/api/replay-runs/{eval_job_id}")).status_code == 404
                 assert (
                     await client.get(f"/api/replay-runs/{eval_job_id}/events")
                 ).status_code == 404
@@ -517,9 +513,6 @@ class TestReplayJobApi:
             assert settled["failure_kind"] == "INVALID_REQUEST", settled
             assert settled["exit_code"] == 3, settled
 
-
-
-
     @staticmethod
     async def _ingest_slow(client: httpx.AsyncClient) -> str:
         """摄取一条输入带 [slow] 标记的 trace——fake adapter 会睡 3s 再答。
@@ -582,9 +575,7 @@ class TestReplayJobApi:
             settled = await self._wait_terminal(client, job_id)
             assert settled["status"] == "cancelled", settled
             assert settled["replay_id"] is None, settled
-            records = (
-                await client.get(f"/api/production/replays?trace_id={trace_id}")
-            ).json()
+            records = (await client.get(f"/api/production/replays?trace_id={trace_id}")).json()
             assert records == [], records
 
     @pytest.mark.asyncio
@@ -608,9 +599,7 @@ class TestReplayJobApi:
             job_id = created.json()["job_id"]
 
             async with asyncio.timeout(60):
-                async with client.stream(
-                    "GET", f"/api/replay-runs/{job_id}/events"
-                ) as response:
+                async with client.stream("GET", f"/api/replay-runs/{job_id}/events") as response:
                     assert response.headers["content-type"].startswith("text/event-stream")
                     current_event = None
                     saw_activity = False

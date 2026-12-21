@@ -272,8 +272,7 @@ class EvalRunService:
             return None
         if existing.kind is not kind:
             raise InvalidSubmission(
-                f"idempotency key already used by a {existing.kind.value} job: "
-                f"{existing.job_id}"
+                f"idempotency key already used by a {existing.kind.value} job: {existing.job_id}"
             )
         return existing
 
@@ -361,11 +360,26 @@ class EvalRunService:
         echo = sorted(
             key
             for key in (
-                "benchmark", "suite", "profile", "repeat", "agent_concurrency",
-                "no_judge", "strict_protocol", "save_trace", "save_artifacts",
-                "tags", "baseline_policy", "baseline_run", "gate",
-                "judge_skip_policy", "timeout", "agent_model", "agent_version",
-                "judge_model", "experiment_id", "variant_id",
+                "benchmark",
+                "suite",
+                "profile",
+                "repeat",
+                "agent_concurrency",
+                "no_judge",
+                "strict_protocol",
+                "save_trace",
+                "save_artifacts",
+                "tags",
+                "baseline_policy",
+                "baseline_run",
+                "gate",
+                "judge_skip_policy",
+                "timeout",
+                "agent_model",
+                "agent_version",
+                "judge_model",
+                "experiment_id",
+                "variant_id",
             )
             if getattr(request, key) != getattr(defaults, key)
         )
@@ -482,9 +496,7 @@ class EvalRunService:
             finished_at=datetime.now().astimezone(),
         )
 
-    async def _execute_replay_job(
-        self, job_id: str, connection: AgentConnectionProfile
-    ) -> None:
+    async def _execute_replay_job(self, job_id: str, connection: AgentConnectionProfile) -> None:
         """kind=replay 的 Job body（§63）：编排在 ``replay_job.run_replay``。
 
         单一实现纪律：同步端点（``POST /production/traces/{id}/replay``）调用的是

@@ -135,7 +135,12 @@ def create_app(
     for module in (experiments, failures, quality, analytics):
         app.include_router(module.router, prefix=API_PREFIX)
     for module in (
-        eval_runs, replay_runs, agent_connections, automation, notifications, production
+        eval_runs,
+        replay_runs,
+        agent_connections,
+        automation,
+        notifications,
+        production,
     ):
         app.include_router(module.router, prefix=API_PREFIX)
 
