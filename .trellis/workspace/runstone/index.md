@@ -8,8 +8,8 @@
 
 <!-- @@@auto:current-status -->
 - **Active File**: `journal-1.md`
-- **Total Sessions**: 20
-- **Last Active**: 2026-12-08
+- **Total Sessions**: 21
+- **Last Active**: 2026-12-21
 <!-- @@@/auto:current-status -->
 
 ---
@@ -19,7 +19,7 @@
 <!-- @@@auto:active-documents -->
 | File | Lines | Status |
 |------|-------|--------|
-| `journal-1.md` | ~1274 | Active |
+| `journal-1.md` | ~1308 | Active |
 <!-- @@@/auto:active-documents -->
 
 ---
@@ -29,6 +29,7 @@
 <!-- @@@auto:session-history -->
 | # | Date | Title | Commits | Branch |
 |---|------|-------|---------|--------|
+| 21 | 2026-12-21 | 现场清理可见 + storage gc + 逻辑字节数（Spec §29 / §29.4） | `7baf97d`, `e736709` | `main` |
 | 20 | 2026-12-08 | 诊断结论层（failure diagnosis）：从失败分类到有证据的根因 | `d1df746` | `main` |
 | 19 | 2026-10-29 | 评测版本指纹绑定校准链 + 校准标注升级（Spec §26.8） | `473bf1a`, `6b63f55` | `main` |
 | 18 | 2026-10-10 | chatbot-core 1.1.0 评测集扩容（8 条新 case） | `dfca56b` | `main` |

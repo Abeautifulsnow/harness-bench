@@ -1272,3 +1272,37 @@ review-workflow 全流程：意图层无偏差；7 项规范层发现全部修�
 ### Next Steps
 
 - None - task complete
+
+
+## Session 21: 现场清理可见 + storage gc + 逻辑字节数（Spec §29 / §29.4）
+
+**Date**: 2026-12-21
+**Task**: 现场清理可见 + storage gc + 逻辑字节数（Spec §29 / §29.4）
+**Branch**: `main`
+
+### Summary
+
+cleanup 失败不再被 ignore_errors 吞掉（WorkspaceCleanupError → artifact_notes → 报告三处）；storage gc 只回收 workspace 草稿（dry-run 默认，running/坏 meta/越界跳过）；快照字节数改为流式读取计数，preview 读全时按内容长度报；ci.yml 新增 Windows 全量测试。
+
+### Main Changes
+
+(Add details)
+
+### Git Commits
+
+| Hash | Message |
+|------|---------|
+| `7baf97d` | (see git log) |
+| `e736709` | (see git log) |
+
+### Testing
+
+- [OK] (Add test results)
+
+### Status
+
+[OK] **Completed**
+
+### Next Steps
+
+- None - task complete
