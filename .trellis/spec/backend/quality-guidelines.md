@@ -49,6 +49,10 @@ judge 行为的用例标 `@pytest.mark.real_judge` 退出该夹具。装了 deep
 11. **字节数取"读到的长度"，不取 `st_size`**（Spec §29.4）：透明加密主机上 `stat` 报的
    是落盘长度（本机实测 +4096），读取返回的才是逻辑内容；`_manifest` 的 `(size, digest)`
    必须在同一次流式读取里一起产出。
+12. **落盘文档必须带 `schema_version`，读路径必须走 `upgrade()`**（Spec §30）：
+   缺版本按 v1 处理，版本更高一律 `InvalidCallError`（exit 3），不许把新字段当默认值
+   静默读；`list_runs` 之类"跳过坏文件"的容错不得吞掉这个异常。新增落盘类型时
+   同批登记 `storage/schema.py::CURRENT` 与 `MIGRATIONS`。
 
 ## 门禁约束（PRD §108，Spec §15）
 

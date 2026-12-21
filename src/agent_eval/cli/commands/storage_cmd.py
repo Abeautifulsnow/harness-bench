@@ -16,6 +16,7 @@ from agent_eval.cli.commands import DATA_ROOT, EVALS_ROOT, console
 from agent_eval.errors import EXIT_INFRA, AgentEvalError
 from agent_eval.storage.analytics import Analytics
 from agent_eval.storage.gc import apply_gc, scan_workspaces
+from agent_eval.storage.schema import apply_documents, scan_documents
 
 app = typer.Typer(help="DuckDB 派生层操作（Spec §1.3）", no_args_is_help=True)
 
@@ -164,4 +165,55 @@ def storage_gc(
     if result is not None and result.failures:
         for failure in result.failures:
             console.print(f"[red]delete failed[/red] {failure}")
+        raise typer.Exit(EXIT_INFRA)
+
+
+@app.command("migrate")
+def storage_migrate(
+    data_dir: Path = typer.Option(DATA_ROOT, "--data-dir"),
+    apply: bool = typer.Option(False, "--apply", help="真正写回；缺省只扫描（dry-run）"),
+    as_json: bool = typer.Option(False, "--json", help="输出机读 JSON"),
+) -> None:
+    """给旧 run 文档补上 schema 版本（Spec §30）。
+
+    只把缺失的 ``schema_version`` 显式写回，不改任何内容；未来版本的文件本机读不了，
+    如实列出并以 exit 2 结束。缺省 dry-run。
+    """
+    runs_root = data_dir / "runs"
+    scan = scan_documents(runs_root)
+    result = apply_documents(scan) if apply else None
+
+    if as_json:
+        payload = scan.as_dict()
+        if result is not None:
+            payload["apply"] = result.as_dict()
+        console.print_json(json.dumps(payload, ensure_ascii=False))
+    else:
+        if scan.pending:
+            table = Table(title=f"Schema Migrate · {runs_root}")
+            for col in ("File", "Kind"):
+                table.add_column(col)
+            for document in scan.pending[:20]:
+                table.add_row(document.path.as_posix(), document.kind)
+            console.print(table)
+            if len(scan.pending) > 20:
+                console.print(f"[yellow]… 另有 {len(scan.pending) - 20} 个文件未列出[/yellow]")
+        for path, reason in scan.invalid:
+            console.print(f"[red]unreadable[/red] {path.as_posix()}: {reason}")
+        runs_pending = sum(1 for document in scan.pending if document.kind == "run")
+        case_pending = len(scan.pending) - runs_pending
+        if result is None:
+            console.print(
+                f"[yellow]dry-run[/yellow] {len(scan.pending)} file(s) need a version stamp"
+                f"（{runs_pending} run / {case_pending} case_run），"
+                f"{scan.ok} already current；加 --apply 写回"
+            )
+        else:
+            console.print(
+                f"[green]stamped[/green] {result.stamped} file(s)，{scan.ok} already current"
+            )
+        for failure in result.failures if result is not None else []:
+            console.print(f"[red]stamp failed[/red] {failure}")
+
+    if scan.invalid or (result is not None and result.failures):
         raise typer.Exit(EXIT_INFRA)

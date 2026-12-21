@@ -8,6 +8,9 @@ from pydantic import BaseModel, Field
 from agent_eval.models.artifacts import ArtifactRecord
 from agent_eval.models.run import FailureSemantics
 
+# Spec §30：case_runs 的落盘版本（与 run.json 独立演进）。
+CASE_RUN_SCHEMA_VERSION = 1
+
 
 class CaseStatus(StrEnum):
     """Iteration verdict. ERROR iterations are excluded from stability stats (Spec §3.1)."""
@@ -84,6 +87,8 @@ class TurnResult(BaseModel):
 class CaseRunResult(BaseModel):
     """One iteration of one case (PRD §82 case_runs)."""
 
+    # Spec §30：见 RunMetadata.schema_version（旧文件缺失 = v1）。
+    schema_version: int = CASE_RUN_SCHEMA_VERSION
     id: str
     run_id: str
     case_id: str

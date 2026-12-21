@@ -19,6 +19,8 @@ from agent_eval.models.diagnosis import Diagnosis
 from agent_eval.models.events import TraceEvent
 from agent_eval.models.results import CaseRunResult
 from agent_eval.models.run import RunMetadata, RunStatus
+from agent_eval.storage.jsonio import read_json, write_json
+from agent_eval.storage.schema import upgrade
 
 
 class RunStore:
@@ -37,12 +39,12 @@ class RunStore:
 
     def save_meta(self, meta: RunMetadata) -> None:
         assert self.run_dir is not None
-        _write_json(self.run_dir / "run.json", meta.model_dump(mode="json"))
+        write_json(self.run_dir / "run.json", meta.model_dump(mode="json"))
 
     def save_case_run(self, result: CaseRunResult) -> None:
         assert self.run_dir is not None
         path = self.run_dir / "case_runs" / f"{_safe(result.case_id)}.iter{result.iteration}.json"
-        _write_json(path, result.model_dump(mode="json"))
+        write_json(path, result.model_dump(mode="json"))
 
     def append_events(self, case_file_key: str, events: list[TraceEvent]) -> None:
         assert self.run_dir is not None
@@ -58,12 +60,12 @@ class RunStore:
         meta_path = run_dir / "run.json"
         if not meta_path.is_file():
             raise InvalidCallError(f"run not found: {run_id}")
-        meta = RunMetadata.model_validate(_read_json(meta_path))
+        meta = RunMetadata.model_validate(upgrade("run", read_json(meta_path)))
         results: list[CaseRunResult] = []
         case_dir = run_dir / "case_runs"
         if case_dir.is_dir():
             for path in sorted(case_dir.glob("*.json")):
-                results.append(CaseRunResult.model_validate(_read_json(path)))
+                results.append(CaseRunResult.model_validate(upgrade("case_run", read_json(path))))
         return meta, results
 
     def run_dir_for(self, run_id: str) -> Path:
@@ -89,7 +91,7 @@ class RunStore:
         path = self.run_dir_for(run_id) / "report.json"
         if not path.is_file():
             raise InvalidCallError(f"report not found for run: {run_id}")
-        return _read_json(path)
+        return read_json(path)
 
     def report_path(self, run_id: str, name: str) -> Path:
         return self.run_dir_for(run_id) / name
@@ -99,7 +101,7 @@ class RunStore:
     def save_diagnoses(self, run_id: str, diagnoses: list[Diagnosis]) -> Path:
         """一次写全量（幂等：同一 run 连跑两次逐字节相同，Spec §27.5）。"""
         path = self.run_dir_for(run_id) / "diagnoses.json"
-        _write_json(
+        write_json(
             path,
             {"run_id": run_id, "diagnoses": [d.model_dump(mode="json") for d in diagnoses]},
         )
@@ -118,7 +120,7 @@ class RunStore:
         path = self.run_dir_for(run_id) / "diagnoses.json"
         if not path.is_file():
             return None
-        payload = _read_json(path)
+        payload = read_json(path)
         return [Diagnosis.model_validate(item) for item in payload.get("diagnoses", [])]
 
     def list_runs(self) -> list[RunMetadata]:
@@ -129,8 +131,11 @@ class RunStore:
             meta_path = run_dir / "run.json"
             if meta_path.is_file():
                 try:
-                    metas.append(RunMetadata.model_validate(_read_json(meta_path)))
-                except Exception:  # torn write on a crashed run — skip, don't fail listing
+                    metas.append(RunMetadata.model_validate(upgrade("run", read_json(meta_path))))
+                except (OSError, ValueError):
+                    # 撕裂写 / 坏 JSON：跳过而不是让整个列表失败（既有语义）。
+                    # InvalidCallError 刻意**不**在此列：未来版本的数据目录读不了，
+                    # 静默跳过会让 run 凭空消失，比报错更难排查（Spec §30）。
                     continue
         return metas
 
@@ -142,14 +147,3 @@ class RunStore:
 
 def _safe(name: str) -> str:
     return name.replace("/", "_").replace("\\", "_").replace(":", "_")
-
-
-def _write_json(path: Path, payload: dict) -> None:
-    path.parent.mkdir(parents=True, exist_ok=True)
-    tmp = path.with_suffix(path.suffix + ".tmp")
-    tmp.write_text(json.dumps(payload, ensure_ascii=False, indent=2), encoding="utf-8")
-    tmp.replace(path)
-
-
-def _read_json(path: Path) -> dict:
-    return json.loads(path.read_text(encoding="utf-8"))

@@ -882,3 +882,28 @@ EOF 空行、`execution/service.py` 的元组换行），不是本批引入；CI
 
 **仍未做**：preview `bytes` 在大文件上的真实尺寸（要回答"全读还是受限探测"），
 属独立增量；"DLP 偏移"不写进产品代码与断言。
+
+### 批次三（同日）：落盘 schema 版本（Spec §30）
+
+来源：`run.json` / `case_runs/*.json` 无版本标记，`RunMetadata` 已 30+ 字段仍在增长；
+`list_runs` 的 `except Exception` 会把"读不懂的新文件"当撕裂写静默跳过。
+
+| 切片 | 内容 | 状态 |
+| --- | --- | --- |
+| A 版本声明 | `RunMetadata` / `CaseRunResult` 的 `schema_version` + `storage/schema.py`（CURRENT / MIGRATIONS / upgrade） | ✅ |
+| B 读路径 | `load_run` / `list_runs` / `Analytics.rebuild` 统一升级；`list_runs` 容错收窄为 `(OSError, ValueError)` | ✅ |
+| C migrate | `storage migrate` 只补版本（dry-run 默认、幂等、未来版本 exit 2） | ✅ |
+| D 原子写 | `storage/jsonio.py`，RunStore 与 migrate 共用 | ✅ |
+
+关键裁决：
+- **缺版本 = v1**：首版之前的文件就是 v1，不猜、不重写内容；
+- **未来版本拒读而不是降级**：旧代码把新字段当默认值是静默误读；`list_runs` 的
+  容错因此收窄，`InvalidCallError` 必须冒泡（否则 run 在列表里凭空消失）；
+- **不做通用迁移框架**：表里现在为空，价值在"下一次破坏性改动必须补一步"；
+- **migrate 只显式化版本**：不改内容、幂等。
+
+实测：`tests/test_schema_version.py` 17 条；本机 `storage migrate` dry-run 对真实
+`.agent-eval` 报出待补文件数（未 `--apply`）。全量 pytest 见本轮日志。
+
+**未做**：`CalibrationSet` / monitor / replay 台账的版本（各自有 `criteria_version`
+或可重建；`CURRENT` 已预留登记位）。

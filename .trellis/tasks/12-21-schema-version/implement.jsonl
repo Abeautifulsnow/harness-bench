@@ -1,0 +1,4 @@
+{"file": ".trellis/spec/backend/error-handling.md", "reason": "拒读未来版本映射 InvalidCallError（exit 3）；list_runs 容错不得吞 InvalidCallError"}
+{"file": ".trellis/spec/backend/directory-structure.md", "reason": "storage 层职责：RunStore 增量落盘、jsonio 原子写、schema 版本升级"}
+{"file": ".trellis/spec/backend/quality-guidelines.md", "reason": "落盘文档带版本、读路径走 upgrade、新增落盘类型必须登记 CURRENT/MIGRATIONS"}
+{"file": "docs/agent-eval-engineering-spec-v2.1.md", "reason": "Spec §30：版本声明、读路径三态、migrate 命令与验收锚点"}

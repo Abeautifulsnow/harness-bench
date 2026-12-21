@@ -1,0 +1,2 @@
+{"file": ".trellis/spec/backend/error-handling.md", "reason": "复核 exit 3 语义：未来版本与无效调用同码；撕裂写仍静默跳过"}
+{"file": "docs/agent-eval-engineering-spec-v2.1.md", "reason": "Spec §30.4 验收：三处读取点、迁移链、migrate 的 dry-run/幂等/exit 2"}

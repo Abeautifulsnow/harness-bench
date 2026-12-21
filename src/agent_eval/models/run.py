@@ -6,6 +6,9 @@ from typing import Any
 
 from pydantic import BaseModel, Field
 
+# Spec §30：落盘文档的 schema 版本。旧文件没有该键 → 读路径按 v1 处理。
+RUN_SCHEMA_VERSION = 1
+
 
 class RunStatus(StrEnum):
     queued = "queued"
@@ -48,6 +51,8 @@ class FailureSemantics(StrEnum):
 class RunMetadata(BaseModel):
     """Everything needed to reproduce a run (PRD §30/§109.3 + Spec §7.3/§4.5)."""
 
+    # Spec §30：本机写出的 run.json 由这个默认值带上版本；读路径统一走 storage/schema.py。
+    schema_version: int = RUN_SCHEMA_VERSION
     run_id: str
     benchmark_id: str
     dataset_id: str

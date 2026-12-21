@@ -23,6 +23,7 @@ from agent_eval.errors import InvalidCallError
 from agent_eval.loading.loader import load_dataset
 from agent_eval.models.results import CaseRunResult
 from agent_eval.models.run import RunMetadata
+from agent_eval.storage.schema import upgrade
 
 TABLES = (
     "runs",
@@ -206,14 +207,16 @@ class Analytics:
             if not meta_path.is_file():
                 continue
             try:
-                meta = RunMetadata.model_validate(_read_json(meta_path))
+                meta = RunMetadata.model_validate(upgrade("run", _read_json(meta_path)))
             except Exception:  # 撕裂写：跳过而不是让整次 rebuild 失败
                 continue
             report = _read_json_optional(run_dir / "report.json")
             results: list[CaseRunResult] = []
             for path in sorted((run_dir / "case_runs").glob("*.json")):
                 try:
-                    results.append(CaseRunResult.model_validate(_read_json(path)))
+                    results.append(
+                        CaseRunResult.model_validate(upgrade("case_run", _read_json(path)))
+                    )
                 except Exception:
                     continue
             self._insert_run(meta, report, results, run_dir)

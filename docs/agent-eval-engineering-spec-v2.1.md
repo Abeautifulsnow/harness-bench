@@ -12,6 +12,7 @@
 > 2026-10-15 批次增补，版本链顺延至此统一编号）；
 > V2.8 增补 §26.9 生产 policy 指纹与 judge 版本回归；
 > V2.9 增补 §29 现场生命周期与工作区回收（cleanup 失败记账 + `storage gc`）；
+> V2.10 增补 §30 落盘文档 schema 版本与读路径升级；
 > V2.1 的复核修订见 §10.1）
 > 上游文档：`agent-evaluation-regression-platform-engineering-prd-v2.md`（下称 PRD V2.0，保持有效，不因本文档作废）
 > 状态：Engineering Ready
@@ -3110,3 +3111,53 @@ summary.md 的「Case Artifact Notes (现场缺口)」小节与 report.html 的�
 **已知边界**：preview 端点的 `bytes` 在"文件大于 cap+1"时仍只能取 `st_size`
 （不可能为了报尺寸再全读一遍），DLP 主机上因此偏大；这是环境边界，不写进断言，
 也不为它改 API 契约。
+
+---
+
+# 30. 落盘文档 schema 版本与读路径升级
+
+> 版本：V2.10（2026-12-21）。来源：`run.json` / `case_runs/*.json` 没有版本标记；
+> `RunMetadata` 已 30+ 字段仍在按批增长，新增必填字段会让历史数据在加载期爆炸，
+> 更糟的是**未来版本文件被旧代码按默认值静默误读**（`list_runs` 的
+> `except Exception` 还会把它当撕裂写跳过，让 run 凭空消失）。
+
+## 30.1 版本声明
+
+- `RunMetadata.schema_version` / `CaseRunResult.schema_version` 默认当前版本
+  （`RUN_SCHEMA_VERSION` / `CASE_RUN_SCHEMA_VERSION`），本机写出的文件即带版本；
+- 版本按文档类型独立演进，登记在 `storage/schema.py::CURRENT`；
+- 新增落盘类型必须同时在 `CURRENT` 与 `MIGRATIONS` 登记，否则 `upgrade()` 拒绝
+  未知 kind——"没登记就自动放行"是静默误读的入口。
+
+## 30.2 读路径
+
+所有持久化文档读取点（`RunStore.load_run` / `list_runs` / `Analytics.rebuild`）
+统一经过 `upgrade(kind, payload)`：
+
+1. **缺版本 = v1**：首版之前的文件按 v1 读，补齐显式版本后再交给 pydantic；
+2. **版本更高 → 拒读**：`InvalidCallError`（exit 3），消息要求升级平台。
+   把新字段当默认值是静默误读，比"打不开"危险；
+3. **缺迁移步骤 → 拒读**：消息指名 `vN→vN+1`，不猜；
+4. `list_runs` 的容错只覆盖撕裂写 / 坏 JSON（`OSError` / `ValueError`）；
+   `InvalidCallError` 必须冒泡——未来版本的数据目录读不了，静默跳过会让 run
+   在列表里凭空消失。
+
+## 30.3 `storage migrate`
+
+`agent-eval storage migrate [--data-dir] [--apply] [--json]`：扫描
+`runs/*/run.json` 与 `runs/*/case_runs/*.json`，把缺失的 `schema_version` 写回。
+
+- 缺省 dry-run；`--apply` 才落盘，幂等；
+- **只补版本**，不改任何内容（迁移是纯函数，写回的是同字段 + 版本）；
+- 未来版本 / 坏 JSON 进 `unreadable` 列表并以 exit 2 结束；
+- `--json` 输出 `pending / ok / invalid`，apply 时附 `apply{stamped, failures}`。
+
+迁移表现在为空（v1 是首版）。下一次破坏性改动必须补
+`MIGRATIONS[kind][from_version]` 并同批给测试，而不是散在读取点各写一段 if。
+
+## 30.4 验收与测试锚点
+
+- 旧文件（无版本）能读且读出的对象 `schema_version == 1`；
+- v2 文件在 `load_run` / `list_runs` / `migrate` 三处都被识别为不可读（exit 3 / exit 2）；
+- 迁移链：注册 v1→v2 后 payload 带新字段且版本变 2；缺步骤时消息指名 `v1→v2`；
+- `migrate`：dry-run 不写盘、apply 幂等、坏文件 exit 2、`--json` 可解析。
