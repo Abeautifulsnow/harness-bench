@@ -12,6 +12,14 @@
 # 首版阈值只支持 max_regression_percent（相对基线）。绝对分数线要跑满 3 个版本
 # 才有可信基线，现在拍一个「及格分」只会误导。权重同理：先按用户反馈面估算，
 # 用真实回归分布校准后再改（改权重 = 改历史可比性，要一起改报告口径）。
+# --- 能力缺口登记（2026-12-23，P0）---
+# 上游（apps/sime-desktop）当前没有任何性能打点落盘：
+#   - reportBootStage 只 executeJavaScript 给启动页（window.__siactBoot），主进程不写文件；
+#     日志里只有 appDataDir= / projectDir= / agentUrl= 这类行，没有阶段时间戳。
+#   - 没有调用 app.getAppMetrics()，renderer / GPU 内存无从采集。
+# 因此 8 个场景目前均处于「已声明、不可求值」状态：metrics.capability_gaps() 会逐条报出，
+# 调用方必须 exit 3，而不是跑出一堆 skipped（恒 skipped 会让「覆盖了 N 个指标」虚高）。
+# 补齐路径（B 阶段）：boot 阶段落盘 + app.getAppMetrics 周期采样；补完后在此处删除本节。
 id: chatbot-desktop
 version: 0.1.0
 scenarios_dir: scenarios

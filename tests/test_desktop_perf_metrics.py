@@ -2,12 +2,16 @@
 
 from __future__ import annotations
 
+from pathlib import Path
+
 import pytest
 
+from agent_eval.benchmark.desktop_perf import load_perf_dataset
 from agent_eval.benchmark.desktop_perf.metrics import (
     MetricOutcome,
     MetricValue,
     aggregate,
+    capability_gaps,
     collect,
     collect_scenario,
     missing_sources,
@@ -89,6 +93,22 @@ def test_collect_scenario_keeps_one_entry_per_metric() -> None:
     values = collect_scenario(scenario, {"a": [1.0]})
     assert values["a"].outcome is MetricOutcome.OK
     assert values["b"].outcome is MetricOutcome.SKIPPED
+
+
+REPO_ROOT = Path(__file__).resolve().parents[1]
+
+
+def test_capability_gaps_lists_every_unobservable_scenario() -> None:
+    """上游零打点时，每个场景都必须被报出来（而不是跑出一堆 skipped）。"""
+    dataset = load_perf_dataset(REPO_ROOT, "chatbot-desktop")
+    gaps = capability_gaps(dataset, set())
+    assert set(gaps) == {scenario.id for scenario in dataset.scenarios}
+    assert all(gaps.values())
+
+
+def test_capability_gaps_empty_when_all_channels_present() -> None:
+    dataset = load_perf_dataset(REPO_ROOT, "chatbot-desktop")
+    assert capability_gaps(dataset, set(MetricSource)) == {}
 
 
 def test_missing_sources_reports_unobservable_channels() -> None:

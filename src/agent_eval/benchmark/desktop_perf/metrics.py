@@ -18,6 +18,7 @@ from pydantic import BaseModel, model_validator
 from agent_eval.benchmark.desktop_perf.scenario import (
     MetricAgg,
     MetricSource,
+    PerfDataset,
     PerfMetric,
     PerfScenario,
 )
@@ -95,6 +96,20 @@ def missing_sources(scenario: PerfScenario, available: set[MetricSource]) -> lis
     """Sources a scenario declares but the current runner cannot observe (startup fail-fast)."""
     declared = {metric.source for metric in scenario.metrics}
     return sorted(source.value for source in declared - available)
+
+
+def capability_gaps(dataset: PerfDataset, available: set[MetricSource]) -> dict[str, list[str]]:
+    """Per scenario, the sources it declares but nothing can observe.
+
+    调用方必须用它做启动期拦截（exit 3）：恒 skipped 的指标会让「覆盖了 N 个指标」的 N
+    虚高，而报告上与「跑得很稳」同形。
+    """
+    gaps: dict[str, list[str]] = {}
+    for scenario in dataset.scenarios:
+        missing = missing_sources(scenario, available)
+        if missing:
+            gaps[scenario.id] = missing
+    return gaps
 
 
 def collect_scenario(
