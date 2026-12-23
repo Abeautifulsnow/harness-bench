@@ -1,0 +1,35 @@
+# 冷启动到可交互。端到端耗时是用户感知的「打开多快」，分阶段耗时用来定位是谁慢。
+#
+# boot_spawn_ms 只有主进程知道（窗口还没建，外部脚本看不见），靠 si-octo 侧的
+# perf-boot 打点（reportBootStage）上报，不是 CDP 能采到的量。
+id: perf.boot.cold
+name: 冷启动到可交互
+weight: 0.15
+tags: [perf, desktop, boot]
+fixture:
+  kind: clean_userdata
+steps:
+  - action: launch
+    params:
+      wipe_userdata: true
+      disable_update_check: true
+  - action: wait_interactive
+    params:
+      target: composer
+      timeout_s: 90
+metrics:
+  - id: boot_total_ms
+    source: main_process
+    agg: p50
+    unit: ms
+    event: perf-boot:first-input
+  - id: boot_spawn_ms
+    source: main_process
+    agg: p50
+    unit: ms
+    event: perf-boot:spawn
+thresholds:
+  boot_total_ms:
+    max_regression_percent: 15
+  boot_spawn_ms:
+    max_regression_percent: 20

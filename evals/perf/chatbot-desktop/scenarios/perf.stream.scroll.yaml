@@ -1,0 +1,39 @@
+# 流式输出期间的滚动与输入。用户最常在这个窗口里「边看边操作」，
+# 掉帧与输入延迟都发生在流式渲染与滚动竞争主线程时。
+#
+# fps_min 取最小值而不是均值：均值会被「大部分时间很顺」掩盖掉偶发长冻结。
+id: perf.stream.scroll
+name: 流式输出期间滚动与输入
+weight: 0.15
+tags: [perf, desktop, chat]
+fixture:
+  kind: replay_turn
+  duration_s: 30
+steps:
+  - action: send_turn
+    params:
+      by: fixture
+  - action: scroll
+    params:
+      pattern: down
+      interval_ms: 300
+  - action: type
+    params:
+      text: 继续
+      repeat: 5
+metrics:
+  - id: fps_min
+    source: cdp_performance
+    agg: min
+    unit: fps
+    event: fps
+  - id: input_latency_p95
+    source: cdp_performance
+    agg: p95
+    unit: ms
+    event: input-to-paint
+thresholds:
+  fps_min:
+    max_regression_percent: 15
+  input_latency_p95:
+    max_regression_percent: 20

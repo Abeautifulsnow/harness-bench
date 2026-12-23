@@ -1,0 +1,17 @@
+# 桌面端性能数据集（ai-chatbot / Si-Octo）
+#
+# 与 evals/datasets/ 的 Case 不同：这里没有 expected / assertions —— 记录的是
+# 「操作步骤 + 观测指标 + 相对基线的回归阈值」。模型与加载器见
+# src/agent_eval/benchmark/desktop_perf/scenario.py。
+#
+# 三条硬约束（加载期校验，违者 InvalidCallError）：
+#   1) 每个 threshold 的 key 必须对应已声明的 metric —— 否则就是永不求值的声明；
+#   2) 每个场景至少一条 threshold —— 没有阈值的场景永远不会失败；
+#   3) 权重合计 = 1.0 —— 综合分是加权和，权重不归一时「80 分」没有确定含义。
+#
+# 首版阈值只支持 max_regression_percent（相对基线）。绝对分数线要跑满 3 个版本
+# 才有可信基线，现在拍一个「及格分」只会误导。权重同理：先按用户反馈面估算，
+# 用真实回归分布校准后再改（改权重 = 改历史可比性，要一起改报告口径）。
+id: chatbot-desktop
+version: 0.1.0
+scenarios_dir: scenarios

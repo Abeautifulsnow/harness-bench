@@ -1,0 +1,34 @@
+# 中文输入法组合输入。composition 期间每个按键都可能触发一次重渲染，
+# 是「打字卡」最常见的来源，而普通 input 事件测不出来（合成事件不经过 IME）。
+#
+# dropped_chars 是硬断言：丢字是功能性问题，不是「慢一点」。
+id: perf.ime.composition
+name: 中文输入法组合输入
+weight: 0.10
+tags: [perf, desktop, ime]
+fixture:
+  kind: none
+steps:
+  - action: focus
+    params:
+      target: composer
+  - action: ime_compose
+    params:
+      length: 40
+      interval_ms: 80
+metrics:
+  - id: ime_frame_max_ms
+    source: cdp_performance
+    agg: max
+    unit: ms
+    event: frame-duration
+  - id: dropped_chars
+    source: cdp_performance
+    agg: sum
+    unit: chars
+    event: composition-dropped
+thresholds:
+  ime_frame_max_ms:
+    max_regression_percent: 20
+  dropped_chars:
+    max_regression_percent: 1

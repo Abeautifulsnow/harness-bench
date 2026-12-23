@@ -27,6 +27,16 @@ from agent_eval.benchmark.desktop_perf.runner import (
     snapshot_dir,
     terminate_tree,
 )
+from agent_eval.benchmark.desktop_perf.scenario import (
+    MetricAgg,
+    MetricSource,
+    PerfDataset,
+    PerfMetric,
+    PerfScenario,
+    PerfStep,
+    PerfThreshold,
+    load_perf_dataset,
+)
 
 __all__ = [
     "DEFAULT_USERDATA_MARKS",
@@ -39,12 +49,20 @@ __all__ = [
     "IsolationExpectation",
     "IsolationReport",
     "LaunchSpec",
+    "MetricAgg",
+    "MetricSource",
+    "PerfDataset",
+    "PerfMetric",
+    "PerfScenario",
+    "PerfStep",
+    "PerfThreshold",
     "ProbeResult",
     "build_isolation_env",
     "default_protected_paths_file",
     "ensure_isolated",
     "evaluate_isolation",
     "list_runtime_instances",
+    "load_perf_dataset",
     "probe_launch",
     "read_declared_dirs",
     "real_dir_roots",

@@ -1,0 +1,30 @@
+# 30 分钟连续使用的内存峰值。按进程分开采：renderer 涨是组件/状态泄漏，
+# GPU 进程涨常是纹理/动画未释放——合成一个 RSS 数字会让两种成因无法区分。
+id: perf.memory.30min
+name: 30 分钟连续使用内存峰值
+weight: 0.10
+tags: [perf, desktop, memory]
+fixture:
+  kind: mixed_session
+  duration_s: 1800
+steps:
+  - action: loop
+    params:
+      pattern: [send_message, scroll_bottom, switch_conversation, back]
+      duration_s: 1800
+metrics:
+  - id: renderer_rss_peak_mb
+    source: main_process
+    agg: max
+    unit: MB
+    event: app-metrics:renderer
+  - id: gpu_rss_peak_mb
+    source: main_process
+    agg: max
+    unit: MB
+    event: app-metrics:gpu
+thresholds:
+  renderer_rss_peak_mb:
+    max_regression_percent: 15
+  gpu_rss_peak_mb:
+    max_regression_percent: 15

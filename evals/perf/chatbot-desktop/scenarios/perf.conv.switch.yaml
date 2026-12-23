@@ -1,0 +1,27 @@
+# 会话切换。p95 而不是 p50：切换慢是「偶尔点一下就等很久」的体验问题，
+# 中位数看着正常、尾部长才是用户抱怨的形态。
+id: perf.conv.switch
+name: 长会话切换
+weight: 0.15
+tags: [perf, desktop, chat]
+fixture:
+  kind: conversation_set
+  count: 100
+  turns_each: 20
+steps:
+  - action: open_list
+    params:
+      by: fixture
+  - action: switch
+    params:
+      times: 10
+      order: distinct
+metrics:
+  - id: switch_p95_ms
+    source: cdp_performance
+    agg: p95
+    unit: ms
+    event: navigation-to-interactive
+thresholds:
+  switch_p95_ms:
+    max_regression_percent: 15

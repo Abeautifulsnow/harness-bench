@@ -1,0 +1,35 @@
+# 工具调用密集回合（单轮 3000 次 tool 更新）。对应 Qoder 抓到的那个回归形态：
+# 单条消息体很小，但每条都要过一次 IPC/序列化，量大时主线程被长时间占住。
+#
+# 这是「依赖升级也能弄慢」的典型场景——自己的代码一行没改，Electron/Node 换版本
+# 就把 poolSize 从 8KB 调到 64KB，单条小消息的复制量放大 8 倍。
+id: perf.toolcall.burst
+name: 工具调用密集回合
+weight: 0.07
+tags: [perf, desktop, tools]
+fixture:
+  kind: tool_burst
+  updates: 3000
+steps:
+  - action: send_turn
+    params:
+      by: fixture
+  - action: wait_turn_end
+    params:
+      timeout_s: 120
+metrics:
+  - id: turn_ms
+    source: wall_clock
+    agg: p50
+    unit: ms
+    event: turn-total
+  - id: main_blocked_ms
+    source: cdp_tracing
+    agg: max
+    unit: ms
+    event: LongTask
+thresholds:
+  turn_ms:
+    max_regression_percent: 20
+  main_blocked_ms:
+    max_regression_percent: 20

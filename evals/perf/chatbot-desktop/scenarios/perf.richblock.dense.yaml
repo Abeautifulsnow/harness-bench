@@ -1,0 +1,35 @@
+# 富块密集会话。图表/mermaid/表格的渲染成本集中在首屏与滚动两处：
+# 首屏慢会被感知为「打开就卡」，滚动卡会被感知为「翻不动」。
+id: perf.richblock.dense
+name: 富块密集会话
+weight: 0.08
+tags: [perf, desktop, rich-blocks]
+fixture:
+  kind: rich_blocks
+  charts: 12
+  mermaids: 5
+  tables: 3
+steps:
+  - action: open_conversation
+    params:
+      by: fixture
+  - action: scroll
+    params:
+      pattern: to_bottom
+      interval_ms: 400
+metrics:
+  - id: first_paint_ms
+    source: cdp_performance
+    agg: p50
+    unit: ms
+    event: first-contentful-paint
+  - id: jank_total_ms
+    source: cdp_tracing
+    agg: sum
+    unit: ms
+    event: LongTask
+thresholds:
+  first_paint_ms:
+    max_regression_percent: 15
+  jank_total_ms:
+    max_regression_percent: 20

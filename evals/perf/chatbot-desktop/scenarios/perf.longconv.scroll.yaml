@@ -1,0 +1,34 @@
+# 500 轮长会话滚动。取长任务（>50ms）的累计与峰值：累计反映「一直在顿」，
+# 峰值反映「卡了多久」。只看平均值会把一次 1.2s 的冻结摊薄掉。
+id: perf.longconv.scroll
+name: 500 轮长会话滚动
+weight: 0.20
+tags: [perf, desktop, chat]
+fixture:
+  kind: long_conversation
+  turns: 500
+steps:
+  - action: open_conversation
+    params:
+      by: fixture
+  - action: scroll
+    params:
+      pattern: up_down
+      times: 20
+      interval_ms: 500
+metrics:
+  - id: jank_total_ms
+    source: cdp_tracing
+    agg: sum
+    unit: ms
+    event: LongTask
+  - id: jank_max_ms
+    source: cdp_tracing
+    agg: max
+    unit: ms
+    event: LongTask
+thresholds:
+  jank_total_ms:
+    max_regression_percent: 15
+  jank_max_ms:
+    max_regression_percent: 20
