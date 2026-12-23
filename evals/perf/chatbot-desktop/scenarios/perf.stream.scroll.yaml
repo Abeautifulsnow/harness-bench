@@ -27,6 +27,8 @@ metrics:
     agg: min
     unit: fps
     event: fps
+    # 帧率越高越好：不声明方向会把它当「越小越好」算，回归会被记成 -10% 然后判通过
+    direction: higher_is_better
   - id: input_latency_p95
     source: cdp_performance
     agg: p95

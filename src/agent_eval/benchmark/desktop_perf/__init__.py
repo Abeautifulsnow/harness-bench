@@ -29,6 +29,7 @@ from agent_eval.benchmark.desktop_perf.runner import (
 )
 from agent_eval.benchmark.desktop_perf.scenario import (
     MetricAgg,
+    MetricDirection,
     MetricSource,
     PerfDataset,
     PerfMetric,
@@ -36,6 +37,14 @@ from agent_eval.benchmark.desktop_perf.scenario import (
     PerfStep,
     PerfThreshold,
     load_perf_dataset,
+)
+from agent_eval.benchmark.desktop_perf.thresholds import (
+    MetricVerdict,
+    ScenarioVerdict,
+    Verdict,
+    evaluate_boot,
+    evaluate_scenario,
+    judge_metric,
 )
 
 __all__ = [
@@ -50,17 +59,24 @@ __all__ = [
     "IsolationReport",
     "LaunchSpec",
     "MetricAgg",
+    "MetricDirection",
     "MetricSource",
+    "MetricVerdict",
     "PerfDataset",
     "PerfMetric",
     "PerfScenario",
     "PerfStep",
     "PerfThreshold",
     "ProbeResult",
+    "ScenarioVerdict",
+    "Verdict",
     "build_isolation_env",
     "default_protected_paths_file",
     "ensure_isolated",
+    "evaluate_boot",
     "evaluate_isolation",
+    "evaluate_scenario",
+    "judge_metric",
     "list_runtime_instances",
     "load_perf_dataset",
     "probe_launch",

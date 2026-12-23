@@ -37,6 +37,17 @@ class MetricAgg(StrEnum):
     P95 = "p95"
 
 
+class MetricDirection(StrEnum):
+    """回归的方向。缺省「越小越好」：耗时、内存、阻塞都属这类。
+
+    帧率相反：从 60 掉到 54 是回归，不是改善。没有这个字段就用同一个公式算百分比，
+    会让 fps 的回归被记成「-10%」然后判通过——方向上错的断言比没有断言更危险。
+    """
+
+    LOWER_IS_BETTER = "lower_is_better"
+    HIGHER_IS_BETTER = "higher_is_better"
+
+
 class PerfMetric(BaseModel):
     model_config = {"extra": "forbid"}
 
@@ -45,6 +56,7 @@ class PerfMetric(BaseModel):
     agg: MetricAgg
     unit: str
     event: str | None = None
+    direction: MetricDirection = MetricDirection.LOWER_IS_BETTER
 
 
 class PerfThreshold(BaseModel):
