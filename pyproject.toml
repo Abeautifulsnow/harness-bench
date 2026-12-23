@@ -13,6 +13,9 @@ dependencies = [
     "jsonschema>=4.21",
     "duckdb>=1.5.5",
     "jinja2>=3.1.6",
+    # CDP（Chrome DevTools Protocol）靠 WebSocket：性能场景的 tracing / frame / input 都从这里来。
+    # 它此前只是别的包的传递依赖——uv sync 按 lock 严格同步会直接卸掉，必须显式登记。
+    "websockets>=12",
 ]
 
 [project.optional-dependencies]
