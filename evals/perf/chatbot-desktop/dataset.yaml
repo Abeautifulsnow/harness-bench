@@ -17,8 +17,10 @@
 #   boot.py 可解析出各阶段累计毫秒 → perf.boot.cold 的 main_process 指标可采。
 #   口径限制：endpoint 在日志文件就绪前上报（采不到）；first-input 是主进程侧
 #   did-finish-load（早于 React 挂载）——两者都让读数偏乐观，已在 boot.py 注明。
+# 已补齐（ai-chatbot）：SIACT_PERF_SAMPLING=1 时主进程每 30s 写 perf-memory.jsonl
+#   （app.getAppMetrics），memory.py 解析 Tab/GPU → perf.memory.30min 可采。
+#   默认关闭：生产不该为评测承担这层 IO，不设变量行为不变。
 # 仍缺：
-#   - app.getAppMetrics()：renderer / GPU 内存无从采集 → perf.memory.30min 不可跑。
 #   - CDP 通道（cdp_tracing / cdp_performance）：采集器未实现 → 其余 6 个场景不可跑。
 # 调用方必须按 metrics.capability_gaps() 拦截（exit 3），不要跑出一堆 skipped。
 # 每补齐一项就删掉对应条目——登记表过期与缺失同样有害。
